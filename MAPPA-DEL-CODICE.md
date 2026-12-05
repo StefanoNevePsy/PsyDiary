@@ -1,6 +1,6 @@
 # PsyDiary — mappa del codice
 
-Stato descritto: **4 dicembre 2026**, branch `claude/prototipo`, commit `77a3739`. Questa mappa dice, per ogni cartella e file sorgente, **cosa fa**, **cosa esporta di importante**, **da chi è usato** e **cosa usa** (solo dipendenze interne al progetto), e **dove intervenire** per i compiti tipici. Il quadro generale, le regole di lavoro e lo stato della configurazione esterna sono in `HANDOFF.md`. I nomi di file, funzioni, costanti e chiavi citati sono stati cercati nel codice; i «da chi è usato» dei moduli di `src/lib/` sono stati ricavati con una scansione degli import.
+Stato descritto: **5 dicembre 2026**, branch `miglioramenti-interfaccia` (dopo i commit `2e7c6e2`, `28d49b6` e il refactoring modulare di `dati.svelte.js` e `centro/sync.svelte.js`). Questa mappa dice, per ogni cartella e file sorgente, **cosa fa**, **cosa esporta di importante**, **da chi è usato** e **cosa usa** (solo dipendenze interne al progetto), e **dove intervenire** per i compiti tipici. Il quadro generale, le regole di lavoro e lo stato della configurazione esterna sono in `HANDOFF.md`. I nomi di file, funzioni, costanti e chiavi citati sono stati cercati nel codice; i «da chi è usato» dei moduli di `src/lib/` sono stati ricavati con una scansione degli import.
 
 Convenzioni: `c/` = `src/components/`, `v/` = `src/views/`, `lib/` = `src/lib/`. «Puro» = senza DOM né stato Svelte, provabile in Node. I numeri tra parentesi sono le righe del file.
 
@@ -34,48 +34,55 @@ Convenzioni: `c/` = `src/components/`, `v/` = `src/views/`, `lib/` = `src/lib/`.
           └─ src/App.svelte  (guscio, navigazione, scorciatoie)
                ├─ views/*            una per rotta
                │    └─ components/*  (condivisi; centro/ e geno/)
-               │         └─ lib/*.svelte.js     STATO        ← dati.svelte.js, parole, rotta, ui
+               │         └─ lib/*.svelte.js     STATO
+               │              dati.svelte.js (punto d'ingresso e riesportazioni)
+               │                ├─ stato.svelte.js ◀── permessi.svelte.js ◀── sedute.svelte.js ◀── diario.svelte.js
+               │                └─ stili.js (puro)
                │              └─ lib/*.js (puri) date, serie, agenda, programmi, anagrafica, testo, …
                └─ lib/centro/*       CENTRO
-                    sync.svelte.js ── accesso.js ── config.js
-                                   ├─ cifra.js
-                                   ├─ voci.js (puro)
-                                   ├─ trasporto.js (puro) ── fetch ──▶ custode (Apps Script)
-                                   ├─ misure.js (puro)
-                                   └─ ganciVeloce ◀── veloce.svelte.js ── veloce.js (puro) ── firebase-sdk.js ──▶ Firestore
+                    sync.svelte.js (orchestratore e riesportazioni)
+                      ├─ archivio-sync.svelte.js ◀── rete-sync.svelte.js ◀── immagini-sync.js
+                      │     ▲                              ▲                     ▲
+                      │     ├── trasferimento-sync.svelte.js ────────────────────┘
+                      │     ├── chiave-sync.svelte.js
+                      │     ├── accessi-sync.svelte.js
+                      │     └── esporta-sync.js ─────────────────────────────────┘
+                      ├─ accesso.js ── config.js
+                      ├─ cifra.js, voci.js (puro), trasporto.js (puro), misure.js (puro)
+                      └─ ganciVeloce ◀── veloce.svelte.js ── veloce.js (puro) ── firebase-sdk.js ──▶ Firestore
 ```
 
-Regola di direzione: i moduli puri (`date.js`, `serie.js`, `agenda.js`, `voci.js`, `veloce.js`…) **non importano mai** stato Svelte; `dati.svelte.js` non importa `sync.svelte.js` (è `sync` che importa `dati` e vi si aggancia con `ganci.alCambio` e `centro`); `sync.svelte.js` non importa `veloce.svelte.js` (è `veloce.svelte.js` che importa `sync` e si aggancia con `ganciVeloce`/`veloceInterno`). Così non ci sono cicli.
+Regola di direzione: i moduli puri (`date.js`, `serie.js`, `agenda.js`, `stili.js`, `voci.js`, `veloce.js`…) **non importano mai** stato Svelte; i sottomoduli interni di `dati` e `sync` formano un grafo aciclico diretto senza cicli; `dati.svelte.js` (e i suoi sottomoduli) non importano mai `sync.svelte.js` né `veloce.svelte.js` (è `archivio-sync`/`sync` che importa `dati` e vi si aggancia con `ganci.alCambio` e `centro`); `sync.svelte.js` (e i suoi sottomoduli) non importano mai `veloce.svelte.js` (è `veloce.svelte.js` che importa `sync` e si aggancia con `ganciVeloce`/`veloceInterno`). Così non ci sono cicli.
 
 ### Moduli importati da più parti (i «nodi centrali»)
 
 | Modulo | Importato da |
 |---|---|
-| `lib/dati.svelte.js` | quasi tutti i componenti e le viste, `lib/rapido.js`, `lib/allega-geno.svelte.js`, `lib/centro/sync.svelte.js` |
-| `lib/date.js` | 25+ file (componenti, viste, `dati.svelte.js`, `serie.js`, `demo.js`, `rapido.js`, `esporta.js`) |
+| `lib/dati.svelte.js` | quasi tutti i componenti e le viste, `lib/rapido.js`, `lib/allega-geno.svelte.js`, sottomoduli di `lib/centro/*sync*` |
+| `lib/date.js` | 25+ file (componenti, viste, `sedute.svelte.js`, `diario.svelte.js`, `accessi-sync.svelte.js`, `sync.svelte.js`, `serie.js`, `demo.js`, `rapido.js`, `esporta.js`) |
 | `lib/parole.svelte.js` | `App`, 8 componenti, 6 viste, `editor/tiptap.js` |
 | `lib/rotta.svelte.js` | `App`, viste, `Cerca`, `Crea`, `RiceviGenogramma`, `ConsegnaChiave`, `rapido.js` |
-| `lib/centro/config.js` | `App`, `archivio.js`, `dati.svelte.js`, `accesso.js`, `sync`, `veloce.svelte.js`, `Condivisione`, `EsportaTutto`, `Ingresso`, `StrisciaDemo`, `Gruppo`, `Impostazioni` |
+| `lib/centro/config.js` | `App`, `archivio.js`, `stato.svelte.js`, `permessi.svelte.js`, `sedute.svelte.js`, `accesso.js`, `archivio-sync.svelte.js`, `rete-sync.svelte.js`, `sync.svelte.js`, `veloce.svelte.js`, `Condivisione`, `EsportaTutto`, `Ingresso`, `StrisciaDemo`, `Gruppo`, `Impostazioni` |
 | `lib/centro/sync.svelte.js` | `App`, `Condivisione`, `EsportaTutto`, `RiceviGenogramma`, `AccessiCentro`, `ConsegnaChiave`, `Ingresso`, `StatoSync`, `VelocitaCustode`, `veloce.svelte.js`, `Gruppo`, `Impostazioni` |
-| `lib/immagini.js` | `Immagine`, `Md`, `Visore`, `Allegati`, `InBreve`, `EsportaTutto`, `Gruppo`, `Programma`, `Ragazzo`, `tiptap.js`, `sync`, `allega-geno`, `demo-immagini` |
+| `lib/immagini.js` | `Immagine`, `Md`, `Visore`, `Allegati`, `InBreve`, `EsportaTutto`, `Gruppo`, `Programma`, `Ragazzo`, `tiptap.js`, `immagini-sync.js`, `esporta-sync.js`, `sync.svelte.js`, `allega-geno`, `demo-immagini` |
 
 ### Flusso dei dati: UI → stato → archivio locale → sync → custode/Firestore
 
 ```
-1. UI              un componente chiama salva('note', n) / elimina(...)           (lib/dati.svelte.js)
+1. UI              un componente chiama salva('note', n) / elimina(...)           (lib/stato.svelte.js via dati.svelte.js)
 2. Stato           dati.note[] aggiornato in memoria ($state) → la UI si ridisegna da sola
 3. Archivio locale IndexedDB «psydiary-aula» (A.metti, archivio.js)  [in demo «psydiary»: finisce qui]
-4. Gancio          ganci.alCambio(tabella, id) → segna() in sync.svelte.js → coda (meta «coda»)
-5. Sync            programma(1000 ms; 700 con la corsia) → sincronizza() → invia():
+4. Gancio          ganci.alCambio(tabella, id) → segna() in sync.svelte.js → coda (meta «coda», archivio-sync.svelte.js)
+5. Sync            programma(1000 ms; 700 con la corsia) → sincronizza() → invia() [trasferimento-sync.svelte.js]:
                      vociDi(tabella, oggetto) [voci.js] → una o più voci con ambito
-                     cifra(chiave, kid, dati, aad) [cifra.js]       (immagini prima: caricaImmagini)
-                     chiama('sync', { cursori, impronta, invii }) → chiamaUnaVolta → inviaAlCustode [trasporto.js]
+                     cifra(chiave, kid, dati, aad) [cifra.js]       (immagini prima: caricaImmagini in immagini-sync.js)
+                     chiama('sync', { cursori, impronta, invii }) [rete-sync.svelte.js] → chiamaUnaVolta → inviaAlCustode [trasporto.js]
 6. Custode         doPost → gestisci() → azioni['sync'] [custode/core.js]: controlla permessi per ambito,
                    versione (conflitto), scrive su Drive (Dati/…, Storia/…, stato.json), risponde con le novità
 6b. Corsia veloce  le voci accettate → ganciVeloce.pubblica → motore.pubblica → Firestore (modifiche/ + buste/)
-7. Ritorno         la risposta → ricevi(): apriVoce (decifra) → applica()/unisci() [voci.js]
+7. Ritorno         la risposta → ricevi() [trasferimento-sync.svelte.js]: apriVoce (decifra) → applica()/unisci() [voci.js]
                    → salva(tabella, oggetto, true)  (remoto = true: non ri-accoda, non cambia «modificato»)
-7b. Ritorno live   Firestore → motore.riceviModifica → applicaLive() → stessa applicazione
+7b. Ritorno live   Firestore → motore.riceviModifica → applicaLive() [trasferimento-sync.svelte.js] → stessa applicazione
 ```
 
 La **copia degli accessi** scorre al contrario: il custode (`copiaFirestore` in `core.js`) scrive `accessi/<email>` su Firestore; le regole (`firestore.rules`) la leggono per decidere chi vede quali voci.
@@ -102,7 +109,7 @@ La **copia degli accessi** scorre al contrario: il custode (`copiaFirestore` in 
 ## 3. `src/` (entrata e guscio)
 
 - **`src/main.js`** (88): importa i font (`@fontsource…`) e i CSS **in quest'ordine**: `tokens.css`, `base.css`, font degli stili, `stili.css`; `mount(App)`; infine chiede la persistenza dell'archivio (`navigator.storage.persisted()` poi `persist()`). **Per un nuovo stile con un nuovo font: importa il font qui, solo i pesi usati.** Usa `App.svelte` e gli stili. Nessuno lo importa (è l'entrata).
-- **`src/App.svelte`** (219): il guscio. Barra in alto (`VOCI`), navigazione per `rotta.parti[0]`, barra in basso sul telefono + «Altro» (`SECONDARIE`), pulsante «Scrivi» flottante, scorciatoie globali (Ctrl/Cmd+K e `/`), scelta fra `Ingresso` e la vista, finestre globali (`Cerca`, `Crea`, `Visore`). In `onMount`: `carica()` → `avvia()` → `avviaVeloce()` (solo `REALE`). Usa: `lib/dati.svelte.js`, `rotta`, `ui`, `parole`, `lib/centro/{config,sync,veloce.svelte}`, tutte le viste, `Aggiorna`, `Cerca`, `Crea`, `Visore`, `Icona`, `RiceviGenogramma`, `centro/{Ingresso,StatoSync,StrisciaDemo}`. **Per una nuova sezione in barra: aggiungi a `VOCI`, a `attiva()` se ha sottopagine e un ramo `{:else if sezione === '…'}`.**
+- **`src/App.svelte`** (274): il guscio. Barra in alto snellita: `VOCI_PRINCIPALI` (Calendario, `M('tanti')`, Gruppi, Diario) + menu a tendina `Altro` (`VOCI_ALTRO`: Promemoria / `sospesi` con badge dei promemoria attivi, Percorsi e materiali / `programmi`, Appuntamenti fissi / `ricorrenze`; su desktop `SECONDARIE_DESKTOP`); azioni in alto con ricerca, tema, impostazioni e due pulsanti diretti **`Nota veloce`** (`apriCrea({ tipo: 'nota' })`) e **`Nuova seduta`** (`apriCrea()`). Soglia a `1240 px` (nasconde etichetta ricerca, `kbd` e scritta «Nota veloce»). Barra in basso sul telefono (≤ 720 px) con le 4 voci principali + «Altro» (`SECONDARIE`, incluse Impostazioni) e pulsante flottante «Nuova». Navigazione per `rotta.parti[0]`, scorciatoie globali (`Ctrl/Cmd+K`, `/`, `Esc` per chiudere il menu Altro), scelta fra `Ingresso` e la vista, finestre globali (`Cerca`, `Crea`, `Visore`). In `onMount`: `carica()` → `avvia()` → `avviaVeloce()` (solo `REALE`). Usa: `lib/dati.svelte.js`, `rotta`, `ui`, `parole`, `lib/centro/{config,sync,veloce.svelte}`, tutte le viste, `Aggiorna`, `Cerca`, `Crea`, `Visore`, `Icona`, `RiceviGenogramma`, `centro/{Ingresso,StatoSync,StrisciaDemo}`. **Per una nuova sezione in barra: aggiungi a `VOCI_PRINCIPALI` o `VOCI_ALTRO`, a `attiva()` se ha sottopagine e un ramo `{:else if sezione === '…'}`.**
 
 ---
 
@@ -110,7 +117,12 @@ La **copia degli accessi** scorre al contrario: il custode (`copiaFirestore` in 
 
 ### Stato Svelte (`*.svelte.js`)
 
-- **`dati.svelte.js`** (620) — il cuore. **Esporta**: `dati` (`$state` con `pronto, ragazzi, gruppi, sedute, note, sospesi, persone, serie, programmi`), `sessione`, `centro`, `ganci`, `PERSONE_INIZIALI`, `STILI` (28), `impostaStile`, `impostaTema`, `io`, `eAdmin`, `puoGestire`, `puoModificare`, `condiviso`, `accessoDi`, `accessoGruppo`, `accessoProgramma`, `nascosto`, `nascostoGruppo`, `nascostoProgramma`, `visibileSeduta`, `visibileNota`, `gruppiVisibili`, `programmiVisibili`, `ragazziAttivi`, `ragazziCondivisi`, `ragazziVisibili`, `creaPaziente`, `creaGruppo`, `TIPI`, `TIPI_GRUPPO`, `tipoGruppo`, `CATEGORIE_NOTA`, `nuovoId`, `carica`, `ricominciaDemo`, `salva`, `elimina`, `ragazzo`, `gruppo`, `programma`, `nomeBreve`, `nomeCompleto`, `mappaNomi`, `membriAl`, `gruppiDi`; sedute e serie: `sedutePeriodo`, `seduta`, `materializza`, `aggiornaSeduta`, `titoloSeduta`, `statoSeduta`, `soggetto`, `soggettoSerie`, `serieDi`, `serieInCorso`, `serie`, `serieDiSeduta`, `creaSerie`, `modificaSerieDa`, `terminaSerie`, `eliminaSerie`, `eccezioneSerie`, `togliEccezione`, `spostaSerieDa`, `spostaSeduta`, `inEvidenza`, `partecipantiSeduta`, `partecipante`, `presente`, `precedente`, `successiva`, `dallaVoltaScorsa`, `sospesiDi`, `usaSospeso`; diario: `aggiungiVoce`, `diarioRagazzo`, `storicoGruppo`, `diarioAula`, `conteggioTag`, `tuttiTag`, `filtra`. **Usa**: `archivio`, `date`, `testo`, `serie`, `centro/config` (e `demo`, `demo-immagini` con import dinamico). **Usato da**: quasi tutta l'UI, `rapido`, `allega-geno`, `centro/sync`. **Dove intervenire**: un nuovo permesso o regola di visibilità; un nuovo tipo di seduta (`TIPI`); una nuova categoria di nota (`CATEGORIE_NOTA`); la definizione degli stili (`STILI`); una nuova tabella (vedi ricetta). In `REALE` i permessi vengono da `centro` (riempito da `sync`), in demo dall'oggetto stesso (`accesso`).
+- **`dati.svelte.js`** (40) — punto di ingresso unico per stato dell'app e regole di dominio. **Definisce** `carica()` e `ricominciaDemo()` (orchestrando `caricaBase` e `migraRicorrenze`) e **riesporta al 100%** tutte le 83 esportazioni pubbliche dei cinque sottomoduli sottostanti (`stili.js`, `stato.svelte.js`, `permessi.svelte.js`, `sedute.svelte.js`, `diario.svelte.js`), così ogni import esistente resta invariato. **Usato da**: quasi tutta l'UI, `rapido`, `allega-geno`, e i sottomoduli di `centro/`.
+- **`stili.js`** (55) — puro (nessuno stato Svelte): `STILI` (28 stili: Taccuino + 27), `leggiStileSalvato()`, `applicaStileDom(s)`, `applicaTemaDom(t)`. Usato da `stato.svelte.js` e riesportato (`STILI`) da `dati.svelte.js`. **Qui si aggiunge o modifica la definizione di uno stile.**
+- **`stato.svelte.js`** (106) — stato reattivo di base e persistenza IndexedDB: `dati` (`$state` con `pronto, ragazzi, gruppi, sedute, note, sospesi, persone, serie, programmi`), `PERSONE_INIZIALI`, `OSPITE`, `sessione` (`$state` tema, stile, `utenteId`), `centro` (`$state`: `io`, `pazienti`, `gruppi`, `programmi`, `pazientiNoti`), `ganci` (`{ alCambio }`), `cambiaUtente`, `impostaStile`, `impostaTema`, `nuovoId`, `caricaBase`, `salva(tabella, oggetto, remoto = false)`, `elimina(tabella, id, remoto = false)`. **Usa**: `archivio`, `centro/config`, `stili` (e `demo`, `demo-immagini` con import dinamico).
+- **`permessi.svelte.js`** (120) — permessi, ruoli, visibilità per ambito e ricerche base: `io`, `eAdmin`, `puoGestire`, `puoModificare`, `condiviso`, `accessoDi`, `accessoGruppo`, `nascostoGruppo`, `gruppiVisibili`, `accessoProgramma`, `nascostoProgramma`, `programmiVisibili`, `TIPI_GRUPPO`, `tipoGruppo`, `creaGruppo`, `creaPaziente`, `nascosto`, `TIPI_PERSONALI`, `visibileSeduta`, `visibileNota`, `ragazzo`, `gruppo`, `programma`, `nomeBreve`, `nomeCompleto`, `mappaNomi`, `membriAl`, `gruppiDi`, `ragazziAttivi`, `ragazziCondivisi`, `ragazziVisibili`. In `REALE` legge `centro`, in demo legge `accesso` sull'oggetto. **Usa**: `stato.svelte.js`, `centro/config`.
+- **`sedute.svelte.js`** (289) — sedute, appuntamenti ricorrenti (serie), presenze, evidenze e promemoria in sospeso: `TIPI`, `CATEGORIE_NOTA`, `soggetto`, `soggettoSerie`, `serieDi`, `serieInCorso`, `serie`, `serieDiSeduta`, `sedutePeriodo`, `seduta`, `creaSerie`, `modificaSerieDa`, `terminaSerie`, `eliminaSerie`, `eccezioneSerie`, `togliEccezione`, `spostaSerieDa`, `spostaSeduta`, `migraRicorrenze`, `materializza`, `aggiornaSeduta`, `titoloSeduta`, `statoSeduta`, `inEvidenza`, `partecipantiSeduta`, `partecipante`, `presente`, `precedente`, `successiva`, `dallaVoltaScorsa`, `sospesiDi`, `usaSospeso`, `aggiungiVoce`. **Usa**: `stato.svelte.js`, `permessi.svelte.js`, `date`, `testo`, `serie`, `centro/config`.
+- **`diario.svelte.js`** (99) — diario clinico, storico dei gruppi, conteggio tag e filtri comuni: `diarioRagazzo`, `storicoGruppo`, `diarioAula`, `conteggioTag`, `tuttiTag`, `filtra`. **Usa**: `stato.svelte.js`, `permessi.svelte.js`, `sedute.svelte.js`, `date`, `testo`.
 - **`parole.svelte.js`** (26) — `parole`, `scegliParole`, `SCELTE`, `T(k)`, `M(k)`: «paziente/utente» accordati (`psy:parole`). **Usato da** `App`, molti componenti e viste, `editor/tiptap.js`. Per una nuova parola accordata aggiungila al dizionario `PAROLE` in questo file e usa `T('…')`/`M('…')` nell'interfaccia.
 - **`rotta.svelte.js`** (16) — `rotta` (`parti`, `query`) da `location.hash`, `vai(percorso)`. Usato da `App`, viste, `Cerca`, `Crea`, `RiceviGenogramma`, `ConsegnaChiave`, `rapido`.
 - **`ui.svelte.js`** (6) — `ui` (`cerca`, `crea`, `visore`), `apriCrea`, `chiudiCrea`. Usato da `App`, `Agenda`, `Md`, `Calendario`, `Gruppo`, `Ragazzo`.
@@ -159,12 +171,19 @@ La **copia degli accessi** scorre al contrario: il custode (`copiaFirestore` in 
 ## 5. `src/lib/centro/` (centro, custode, sincronizzazione, corsia veloce)
 
 - **`config.js`** (51) — `CONFIG` (`custodeUrl`, `googleClientId`, `dev`, `firebase`), `DEMO`, `REALE`, `demo(si)`. `leggiFirebase()` ricava la configurazione web del progetto `psydiary-510307` (valori di ripiego nel codice, ogni campo sovrascrivibile con `VITE_FIREBASE_*`; `VITE_FIREBASE=off` la spegne; l'emulatore solo con `VITE_ACCESSO_DEV=1`). Non importa niente di interno. Usato da quasi tutto il «centro». **Qui si cambia il progetto Firebase o si corregge l'`apiKey`.**
-- **`accesso.js`** (137) — accesso con Google Identity Services: `inizia`, `pulsante`, `accessoDev`, `prendiToken`, `rinnovaGoogle`, `idTokenGoogle`, `utenteAttuale`, `alCambio`, `invalida`, `esci`, `usaCreaSessione`, `scartaSessione`, `ErroreAccesso`. Gestisce `psy:token` (sessionStorage), `psy:account`, `psy:sessione` (sessione lunga del custode). Usa `config`. Usato da `sync.svelte.js`, `veloce.svelte.js`.
-- **`cifra.js`** (143) — cifratura nel dispositivo: `generaFrase`, `normalizzaFrase`, `nuovaConfigurazione`, `apriConFrase`, `cifra`, `decifra`, `cifraByte`, `decifraByte`, `consegnaA`, `riceviChiave`, `portachiavi`, `ricordaChiave`, `dispositivo`, `salvaFrase`, `frase`, `dimenticaTutto`, `aB64`, `daB64`. PBKDF2-SHA256 600.000 iterazioni → AES-256-GCM; RSA-OAEP 3072 per la consegna; IndexedDB `psydiary-chiavi`. Usato solo da `sync.svelte.js`.
-- **`voci.js`** (155) — puro: da oggetti a «voci» e ritorno. `CAMPI_PUBBLICI`, `idScheda`, `TABELLA_DI`, `ambitoDi`, `vociDi`, `idVociDi`, `destinazione`, `applica`, `unisci` (fusione a tre vie), `immaginiDi`. Usato da `sync.svelte.js`, `EsportaTutto` (`immaginiDi`). Test `test-voci.mjs`. **Qui si decide in quale ambito sta ogni cosa e come si fondono due versioni.**
-- **`trasporto.js`** (33) — puro: `inviaAlCustode(url, corpo, { fetchImpl, pausa })`: POST a Apps Script con i suoi particolari (reindirizzamenti, 404/5xx di consegna → GET senza rifare il POST). Usato da `sync`. Test `test-trasporto.mjs`.
-- **`misure.js`** (164) — puro: tempi del custode. `PER_TIPO`, `CHIAVE_MISURE`, `TIPI_MISURA`, `tipoDi`, `aggiungi`, `leggi`, `media`, `mediana`, `riepilogo`, `durata`, `giudizio`, `CHIAVE_FASI`, `FASI_TENUTE`, `pulisciFasi`, `aggiungiFasi`, `leggiFasi`, `operazioniDrive`, `righeFasi`. Usato da `sync`, `VelocitaCustode`. Test `test-misure.mjs`.
-- **`sync.svelte.js`** (990) — il motore di sincronizzazione. **Stato**: `sync` (fase, errore, negato, lavoro, inCoda, ultima, online, io, cfg, dispositivi, inAttesa, consegna, consegnata, ambiti), `velocita`. **Fa**: `avvia`, `sincronizza`, `invia`, `ricevi`, coda (`segna`), `chiama`/`chiamaUnaVolta` (reinvii con `rid`), `prepara`, `creaChiave`, `inserisciChiave`, consegna della chiave (`consegnaChiavi`, `consegnaOra`, `controllaChiave`, `intervalloAttesa`), scadenza (`controllaScadenza`, `cancellaDatiAula`, `confermaNegato`), immagini (`caricaImmagini`, `recuperaImmagine`), accessi (`leggiAccessi`, `salvaAccessi`, `elencoDispositivi`, `togliDispositivo`), condivisioni (`condividiPaziente`, `condividiGruppo`, `condividiProgramma`), esportazione (`raccogliTutto`, `verificaFrase`, `puoEsportareTutto`, `leggiEsportazioni`), `misuraOra`, `cancellaMisure`, `esci`, `riprova`, `mostraFrase`, e i punti d'aggancio `ganciVeloce` e `veloceInterno` (`contesto`, `applica` = `applicaLive`, `chiaveRicevuta`, `cifraChiaveA`, `abilitaSuCustode`, `personaAbilitata`, `riallinea`). Costanti dei ritmi: `ATTESA_MASSIMA` 6000, `INTERVALLO_GIRO` 30000, `INTERVALLO_VERIFICA` 300000, `ATTESE` [1500, 4000, 9000, 15000]. Archivio proprio IndexedDB `psydiary-sync` (store `voci`, `meta`). **Usa**: `config`, `accesso`, `trasporto`, `misure`, `cifra`, `voci`, `dati.svelte.js`, `immagini`. **Usato da** `App` e dalle schermate del centro. **Dove intervenire**: nuove azioni verso il custode (`chiama('nome.azione', …)`), ritmi, comportamento in caso di errore, elenchi di tabelle (`creaChiave`, `cancellaDatiAula`, `raccogliTutto`).
+- **`accesso.js`** (137) — accesso con Google Identity Services: `inizia`, `pulsante`, `accessoDev`, `prendiToken`, `rinnovaGoogle`, `idTokenGoogle`, `utenteAttuale`, `alCambio`, `invalida`, `esci`, `usaCreaSessione`, `scartaSessione`, `ErroreAccesso`. Gestisce `psy:token` (sessionStorage), `psy:account`, `psy:sessione` (sessione lunga del custode). Usa `config`. Usato da `rete-sync.svelte.js`, `sync.svelte.js`, `veloce.svelte.js`.
+- **`cifra.js`** (143) — cifratura nel dispositivo: `generaFrase`, `normalizzaFrase`, `nuovaConfigurazione`, `apriConFrase`, `cifra`, `decifra`, `cifraByte`, `decifraByte`, `consegnaA`, `riceviChiave`, `portachiavi`, `ricordaChiave`, `dispositivo`, `salvaFrase`, `frase`, `dimenticaTutto`, `aB64`, `daB64`. PBKDF2-SHA256 600.000 iterazioni → AES-256-GCM; RSA-OAEP 3072 per la consegna; IndexedDB `psydiary-chiavi`. Usato dai sottomoduli di `sync` (`archivio-sync`, `immagini-sync`, `trasferimento-sync`, `chiave-sync`, `esporta-sync`, `sync.svelte.js`).
+- **`voci.js`** (155) — puro: da oggetti a «voci» e ritorno. `CAMPI_PUBBLICI`, `idScheda`, `TABELLA_DI`, `ambitoDi`, `vociDi`, `idVociDi`, `destinazione`, `applica`, `unisci` (fusione a tre vie), `immaginiDi`. Usato dai sottomoduli di `sync` (`archivio-sync`, `immagini-sync`, `trasferimento-sync`, `esporta-sync`, `sync.svelte.js`), `EsportaTutto` (`immaginiDi`). Test `test-voci.mjs`. **Qui si decide in quale ambito sta ogni cosa e come si fondono due versioni.**
+- **`trasporto.js`** (33) — puro: `inviaAlCustode(url, corpo, { fetchImpl, pausa })`: POST a Apps Script con i suoi particolari (reindirizzamenti, 404/5xx di consegna → GET senza rifare il POST). Usato da `rete-sync.svelte.js`. Test `test-trasporto.mjs`.
+- **`misure.js`** (164) — puro: tempi del custode. `PER_TIPO`, `CHIAVE_MISURE`, `TIPI_MISURA`, `tipoDi`, `aggiungi`, `leggi`, `media`, `mediana`, `riepilogo`, `durata`, `giudizio`, `CHIAVE_FASI`, `FASI_TENUTE`, `pulisciFasi`, `aggiungiFasi`, `leggiFasi`, `operazioniDrive`, `righeFasi`. Usato da `rete-sync.svelte.js`, `VelocitaCustode`. Test `test-misure.mjs`.
+- **`archivio-sync.svelte.js`** (170) — stato reattivo condiviso, coda locale e IndexedDB `psydiary-sync` (store `voci`, `meta`, connessione riusata). **Esporta**: `TABELLE_SYNC`, `sync` (fase, errore, negato, lavoro, inCoda, ultima, online, io, cfg, dispositivi, inAttesa, consegna, consegnata, ambiti), `ganciVeloce`, `ganciSync` (ganci interni verso l'orchestratore), `eOperatore`, `statoSync` (`chiavi`, `cursoriMem`, `improntaNota`, `ambitiImmagini`, `caricate`, `accessiCache`, `ultimaRisposta`, `incorso`), `chiave`, `chiavePerKid`, `ricaricaChiavi`, `aad`, `oggettoLocale`, `apriVoce`, `scriviInLocale`, `op`, `voceLocale`, `tutteLocali`, `scriviVoce`, `togliVoce`, `meta`, `scriviMeta`, `svuotaStoreSync`, `coda`, `salvaCoda`, `inCodaVoce`, `gestisceRiservati`, `riservato`, `gestisceGruppi`, `gruppoRiservato`, `programmaRiservato`, `opzVoci`, `elenchiCompleti`, `resetMemoriaSync`. **Usa**: `config`, `cifra`, `voci`, `dati.svelte.js`.
+- **`rete-sync.svelte.js`** (122) — trasporto applicativo verso il custode, reinvii sicuri con `rid` e misure di velocità: `velocita` (`$state` con `misure`, `fasi`, `misurando`, `passo`, `ultima`, `errore`), `cancellaMisure`, `ErroreRete`, `ErroreCustode`, `ATTESE` [1500, 4000, 9000, 15000], `attendi`, `nuovoRid`, `chiamaUnaVolta`, `chiama`, `misuraOra`; collega `Auth.usaCreaSessione`. **Usa**: `config`, `accesso`, `trasporto`, `misure`, `archivio-sync.svelte.js`.
+- **`immagini-sync.js`** (54) — caricamento e recupero cifrato di immagini e allegati (`caricaImmagini`, `recuperaImmagine`, `ricordaImmagini`, `tipoDaiByte`). **Usa**: `cifra`, `voci`, `immagini`, `archivio-sync`, `rete-sync`.
+- **`trasferimento-sync.svelte.js`** (249) — motore di trasferimento e fusione: `invia`, `ricevi` (cursori, impronta, controllo `accesso` e cambio chiave, ripulitura ambiti rimossi), `applicaLive` (voci in tempo reale dalla corsia veloce con `applicaVoceConCoda`). **Usa**: `cifra`, `voci`, `dati.svelte.js`, `archivio-sync`, `rete-sync`, `immagini-sync`.
+- **`chiave-sync.svelte.js`** (155) — chiave dell'aula e dispositivi: `nomeDispositivo`, `ottieniChiave`, `aspetta`, `intervalloAttesa` (5 s / 15 s / 60 s), `controllaChiave`, `controllaChiaveSeServe`, `aggiornaFase`, `consegnaChiavi`, `consegnaOra`, `creaChiave`, `inserisciChiave`, `mostraFrase`, `nuovaFrase`, `preparaChiave`, `elencoDispositivi`, `togliDispositivo`, `chiaveRicevuta`. **Usa**: `cifra`, `dati.svelte.js`, `archivio-sync`, `rete-sync`.
+- **`accessi-sync.svelte.js`** (107) — accessi e condivisioni per ambito: `accessiNoti`, `leggiAccessi`, `salvaAccessi`, `personaAbilitata`, `gestisceCondivisioni`, `gestisceCondivisioniGruppi`, `gestisceCondivisioniProgrammi`, `condividiProgramma`, `condividiGruppo`, `condividiPaziente`. **Usa**: `dati.svelte.js`, `date`, `archivio-sync`, `rete-sync`.
+- **`esporta-sync.js`** (64) — esportazione completa cifrata: `puoEsportareTutto`, `leggiEsportazioni`, `fraseCanonica`, `verificaFrase`, `raccogliTutto`. **Usa**: `cifra`, `voci`, `immagini`, `archivio-sync`, `rete-sync`, `immagini-sync`.
+- **`sync.svelte.js`** (268) — punto di ingresso pubblico e orchestratore del ciclo di sincronizzazione: **coordina** `avvia`, `prepara`, `sincronizza`, `segna`, `programma` (`ATTESA_MASSIMA` 6000, `INTERVALLO_GIRO` 30000, `INTERVALLO_VERIFICA` 300000), `gestisciErrore`, `confermaNegato`, `controllaScadenza`, `cancellaDatiAula`, `riprova`, `esci`, `veloceInterno` (`contesto`, `applica` = `applicaLive`, `chiaveRicevuta`, `cifraChiaveA`, `abilitaSuCustode`, `personaAbilitata`, `riallinea`), `accessoDev`, `pulsanteGoogle`, aggancia `ganciSync`; **riesporta al 100%** tutte le 37 esportazioni esistenti (`sync`, `velocita`, `ganciVeloce`, `veloceInterno`, `TABELLA_DI` e tutte le funzioni). **Usato da**: `App`, `veloce.svelte.js` e tutte le schermate del centro.
 - **`firebase-sdk.js`** (16) — importa per nome solo ciò che serve della libreria `firebase` (app, auth, firestore) e lo esporta come `sdk`. Viene caricato solo con `import()` pigro da `veloce.js` (pezzo a parte del sito). Per aggiungere una funzione di Firebase: aggiungila qui, non importare «`*`».
 - **`veloce.js`** (508) — la corsia veloce, ESM puro in tre parti: (1) funzioni pure (`RITENZIONE_MS`, `RICHIESTA_MS`, `MAX_BUSTA`, `MAX_IN`, `ATTESA_RIPROVA_MS`, `MAX_PUBBLICAZIONI`, `configurata`, `codiceVerifica`, `formatoCodice`, `pianoAscolto`, `costruisciModifica`, `classificaErrore`); (2) `creaMotore(dep)` con un `backend` e `sync` come interfacce (metodi `avvia`, `ferma`, `spegni`, `ricalcola`, `pubblica`, `chiaveArrivata`, `consegna`, `avviaChiave`, `smista`, `attiva`, `stato`, `richieste`); (3) `creaBackendFirebase`, `caricaSdk`, `backendPigro`. Usato da `veloce.svelte.js` e `tools/test-veloce.mjs`. Schema e scelte: `docs/firestore-progetto.md`.
 - **`veloce.svelte.js`** (99) — aggancia il motore all'app: stato `veloce` (`presente`, `attiva`, `motivo`, `serveAccesso`, `rete`, `fisso`, `codice`, `richieste`, `pubblicate`, `ricevute`, `manuale`), `avviaVeloce` (chiamato da `App`), `attivaVeloce`, `riprovaVeloce`, `consegnaVeloce`, `impostaManuale`, `formatoCodice`. Un `$effect.root` riallinea il motore quando cambiano `sync.fase`, `sync.io`, `sync.cfg`, `sync.ambiti`. Memoria locale: `psy:consegna-manuale`, `psy:veloce:*`. Usa `config`, `accesso`, `sync`, `veloce.js`. Usato da `App`, `ConsegnaChiave`, `CorsiaVeloce`, `Ingresso`, `Impostazioni`.
@@ -183,12 +202,12 @@ La **copia degli accessi** scorre al contrario: il custode (`copiaFirestore` in 
 
 | File (righe) | Responsabilità · props principali | Usato da | Usa (interno) |
 |---|---|---|---|
-| `Foglio.svelte` (410) | foglio della seduta: argomento, resoconto, presenze, nota su ciascuno, azioni «⋯»; salva da sé dopo 600 ms; accoglie modifiche altrui solo se non sta scrivendo. `s`, `alCambioId`, `pagina` | `Calendario`, `SedutaPagina` | `Editor`, `Md`, `CampoData`, `CampoOra`, `SerieDialogo`, `DalProgramma`, `Immagine`, `dati`, `serie`, `date`, `orario` |
+| `Foglio.svelte` (483) | foglio della seduta: barra superiore (`barra-foglio` con stato salvataggio, prec/succ, «Pagina intera», menu `⋯`, pulsante di chiusura), badge di stato («Resoconto da scrivere», «Oggi»), presenze a pillole (`pill-presenza`), note «Fissato in cima», preparazione, resoconto, appunti sui singoli partecipanti, promemoria; salva dopo 600 ms. `s`, `alCambioId`, `pagina`, `chiudi`, `prec`, `succ`, `apriAltra` | `Calendario`, `SedutaPagina` | `Editor`, `Md`, `CampoData`, `CampoOra`, `SerieDialogo`, `DalProgramma`, `Immagine`, `dati`, `serie`, `date`, `orario` |
 | `Editor.svelte` (143) | involucro dell'editor TipTap | `Foglio`, `Gruppo`, `Nota`, `Programma`, `Ragazzo` | `lib/editor/tiptap`, `dati`, `parole` |
 | `Md.svelte` (47) | lettura di testo markdown (tag cliccabili, caselle spuntabili, immagini in bicromia) | `Foglio`, `Voce`, `Gruppo`, `Ragazzo` | `testo`, `dati`, `immagini`, `maschere`, `ui` |
-| `Crea.svelte` (223) | «Scrivi»: punto unico per iniziare nota o seduta | `App` | `Ripeti`, `Scelta`, `CampoData`, `CampoOra`, `serie`, `rotta`, `date` |
+| `Crea.svelte` (223) | «Nuova seduta o nota»: punto unico per iniziare nota veloce o seduta (con «Resoconti da completare» e «Primo colloquio») | `App` | `Ripeti`, `Scelta`, `CampoData`, `CampoOra`, `serie`, `rotta`, `date` |
 | `Cerca.svelte` (131) | ricerca unica (pazienti, gruppi, tag, testo, date) | `App` | `dati`, `rotta`, `date` |
-| `Agenda.svelte` (123) | griglia a ore della settimana. `giorni`, `perGiorno`, `oggi`, `scelta`, `apri`, `segno`, `piano` | `Calendario` | `agenda`, `dati`, `ui`, `Cerchio` |
+| `Agenda.svelte` (128) | griglia a ore della settimana con badge stato (`segno-pill`). `giorni`, `perGiorno`, `oggi`, `scelta`, `apri`, `segno`, `piano` | `Calendario` | `agenda`, `dati`, `ui`, `Cerchio` |
 | `Cerchio.svelte` (13) | cerchio a matita attorno a «oggi». `seme` | `Agenda`, `Calendario` | — |
 | `SerieDialogo.svelte` (140) | crea/modifica/termina una serie. `se`, `nuova`, `chiudi` | `ElencoSerie`, `Foglio` | `dati`, `serie`, `Ripeti`, `Scelta`, `CampoData`, `CampoOra` |
 | `ElencoSerie.svelte` (62) | elenco delle ricorrenze di un gruppo/paziente. `gruppoId`, `ragazzoId`, `mostraFinite`, `conTitolo` | `Gruppo`, `Ragazzo`, `Ricorrenze` | `dati`, `serie`, `SerieDialogo` |
@@ -241,18 +260,18 @@ La **copia degli accessi** scorre al contrario: il custode (`copiaFirestore` in 
 
 | File (righe) | Rotta | Responsabilità | Componenti e moduli principali |
 |---|---|---|---|
-| `Calendario.svelte` (305) | `#/calendario` | settimana come agenda (schermi larghi) o elenco; foglio della seduta a fianco; `psy:cal-forma` | `Agenda`, `Foglio`, `Cerchio`, `Immagine`, `agenda`, `dati` |
+| `Calendario.svelte` (355) | `#/calendario` | settimana come agenda a tutta larghezza o elenco (`psy:cal-forma`), striscia rapida (prossima di oggi e resoconti da scrivere degli ultimi 14 giorni), foglio a cassetto da destra (`>= 960 px`, chiudibile con Esc) | `Agenda`, `Foglio`, `Cerchio`, `Immagine`, `agenda`, `dati` |
 | `SedutaPagina.svelte` (43) | `#/seduta/<id>` | il foglio a tutta pagina (telefono, link diretti); seduta precedente/successiva | `Foglio` |
 | `Ragazzi.svelte` (172) | `#/ragazzi` | elenco pazienti, filtri per etichette e cartelle, creazione | `FiltroCartelle`, `Etichette`, `Immagine`, `rapido`, `etichette` |
-| `Ragazzo.svelte` (373) | `#/ragazzo/<id>` | pagina del paziente: schede Diario / Anagrafica / Conoscenza, «In breve», appuntamenti, sospesi, allegati, condivisione, programmi | `InBreve`, `DiagnosiElenco`, `Allegati`, `Etichette`, `Cartella`, `Condivisione`, `Assegnazioni`, `ElencoSerie`, `ElencoSospesi`, `DiarioElenco`, `Editor`, `Md`, `anagrafica`, `famiglia`, `diagnosi` |
+| `Ragazzo.svelte` (373) | `#/ragazzo/<id>` | pagina del paziente: schede Diario / Anagrafica / Primi colloqui, «In breve», fissato in cima, appuntamenti fissi, note importanti, promemoria, allegati, condivisione, programmi | `InBreve`, `DiagnosiElenco`, `Allegati`, `Etichette`, `Cartella`, `Condivisione`, `Assegnazioni`, `ElencoSerie`, `ElencoSospesi`, `DiarioElenco`, `Editor`, `Md`, `anagrafica`, `famiglia`, `diagnosi` |
 | `Gruppi.svelte` (132) | `#/gruppi` | elenco gruppi e classi, cartelle, anno scolastico, creazione | `FiltroCartelle`, `rapido`, `Immagine` |
 | `Gruppo.svelte` (343) | `#/gruppo/<id>` | pagina di un gruppo/classe: membri con date, alunni, storico, copertina, genogramma di classe, programmi, condivisione | `Alunni`, `Allegati`, `Assegnazioni`, `Condivisione`, `DiarioElenco`, `ElencoSerie`, `ElencoSospesi`, `Editor`, `classe`, `ponte-geno`, `allega-geno` |
 | `Diario.svelte` (38) | `#/diario` | linea del tempo dell'aula (query: tag, filtri) | `DiarioElenco`, `dati` |
-| `Sospesi.svelte` (45) | `#/sospesi` | tutte le idee in sospeso | `ElencoSospesi` |
+| `Sospesi.svelte` (45) | `#/sospesi` | «Promemoria»: tutte le idee e cose da portare senza data | `ElencoSospesi` |
 | `Nota.svelte` (105) | `#/nota/<id>` | una nota libera (categoria, data, testo) | `Editor`, `CampoData`, `dati` |
-| `Programmi.svelte` (104) | `#/programmi` | biblioteca; importazione da documento e «Copia il prompt per l'IA» | `programmi`, `prompt-programma`, `Immagine` |
+| `Programmi.svelte` (104) | `#/programmi` | «Percorsi e materiali»: biblioteca; importazione da documento e «Copia il prompt per l'IA» | `programmi`, `prompt-programma`, `Immagine` |
 | `Programma.svelte` (274) | `#/programma/<id>` | moduli, unità, attività libere, immagini, condivisione | `programmi`, `immagini`, `Editor`, `Condivisione` |
-| `Ricorrenze.svelte` (25) | `#/ricorrenze` | tutte le serie di appuntamenti | `ElencoSerie` |
+| `Ricorrenze.svelte` (25) | `#/ricorrenze` | «Appuntamenti fissi»: tutte le serie ricorrenti | `ElencoSerie` |
 | `Impostazioni.svelte` (174) | `#/impostazioni` | tema, 28 stili, orari, parole, accesso, chiave, persone e accessi, corsia veloce, velocità, esportazione, scorciatoie; in demo la scelta della persona | `centro/*`, `Accessi`, `EsportaTutto`, `dati` (`STILI`, `impostaStile`, `impostaTema`), `orario`, `parole`, `sync` |
 
 Le viste con id sono avvolte in `{#key rotta.parti[1]}` in `App.svelte`. Nessuna vista è importata da altre viste: solo da `App`.
@@ -263,7 +282,7 @@ Le viste con id sono avvolte in `{#key rotta.parti[1]}` in `App.svelte`. Nessuna
 
 - **`tokens.css`** (145): variabili (tipografia `--f-display` Gloock, `--f-testo` Archivo Variable, `--f-mano` La Belle Aurore; colori OKLCH `--carta*`, `--inchiostro*`, `--matita*`, `--spot*`; scale `--t-*`, `--s-*`; raggi; movimento; colori dei genogrammi `--g-*`). Tema carta (chiaro, di serie) e inchiostro (scuro): il blocco scuro è scritto **due volte** (`:root[data-tema='scuro']` e dentro `@media (prefers-color-scheme: dark)` con `:root:not([data-tema='chiaro'])`): **se cambi un valore scuro, cambialo in entrambi.**
 - **`base.css`** (177): reset, tipografia, `.display`, `.eti`, `.mano`, `.sotto`, `.piccolo`, `.vis-nascosto`, `.btn` (`.pieno`, `.spot`, `.nudo`, `.piccolo`), `.ico`, `.campo`, `.input`, `.tag`, `.retino`, testo delle note `.md`, `.menzione`, `prefers-reduced-motion`, stampa (`.no-stampa`), bicromia (`.duo-g`, `.duo-ed`), `.sugg*`.
-- **`stili.css`** (528): i **27 stili alternativi** al Taccuino. Ogni stile: un blocco `:root[data-stile='<id>']` (variabili e font), la variante `[data-tema='scuro']`, la variante `@media (prefers-color-scheme: dark)` con `:not([data-tema='chiaro'])`, poi regole su classi globali (`.display`, `.eti`, `.mano`, `.btn`, `.barra`, `.retino`…), spesso con `!important`. In fondo: correzioni per `.barra` (`pop`, `tipografia`) e `.margine` (stili con riquadro o maiuscole). Deve venire **dopo** `base.css`. Gli id sono quelli di `STILI` in `dati.svelte.js`.
+- **`stili.css`** (528): i **27 stili alternativi** al Taccuino. Ogni stile: un blocco `:root[data-stile='<id>']` (variabili e font), la variante `[data-tema='scuro']`, la variante `@media (prefers-color-scheme: dark)` con `:not([data-tema='chiaro'])`, poi regole su classi globali (`.display`, `.eti`, `.mano`, `.btn`, `.barra`, `.retino`…), spesso con `!important`. In fondo: correzioni per `.barra` (`pop`, `tipografia`) e `.margine` (stili con riquadro o maiuscole). Deve venire **dopo** `base.css`. Gli id sono quelli di `STILI` in `stili.js` (riesportato da `dati.svelte.js`).
 
 ---
 
@@ -321,7 +340,7 @@ Le viste con id sono avvolte in `{#key rotta.parti[1]}` in `App.svelte`. Nessuna
 
 ## 13. `.github/workflows/`
 
-- **`pubblica.yml`** (126), «Pubblica PsyDiary»: a ogni push su qualunque branch e a mano. Job `costruisci` (Node 22, `npm ci`, `npm test`, `npm run build` con `CUSTODE_URL`/`GOOGLE_CLIENT_ID`, `node tools/componi-custode.cjs`, artifact **`custode-apps-script`**, riepilogo, verifica di Pages e `upload-pages-artifact` solo sul branch principale); job `pubblica` (`deploy-pages`, solo branch principale); job `custode` (solo branch principale e solo con la variabile `SCRIPT_ID`: `clasp push`/`deploy` se c'è il segreto `CLASPRC_JSON`). Se `npm test` fallisce non si pubblica.
+- **`pubblica.yml`** (126), «Pubblica PsyDiary»: a ogni push su qualunque branch e a mano (`workflow_dispatch`). Job `costruisci` (Node 22, `npm ci`, `npm test`, `npm run build` con `CUSTODE_URL`/`GOOGLE_CLIENT_ID`, `node tools/componi-custode.cjs`, artifact **`custode-apps-script`**, riepilogo, verifica di Pages e `upload-pages-artifact` sul branch principale **o** su esecuzione manuale `workflow_dispatch`); job `pubblica` (`deploy-pages`, sul branch principale **o** `workflow_dispatch`, così si può pubblicare manualmente anche da branch secondari); job `custode` (solo branch principale e solo con la variabile `SCRIPT_ID`: `clasp push`/`deploy` se c'è il segreto `CLASPRC_JSON`). Se `npm test` fallisce non si pubblica.
 
 ---
 
@@ -334,14 +353,14 @@ Le viste con id sono avvolte in `{#key rotta.parti[1]}` in `App.svelte`. Nessuna
 ## 15. Dove intervenire: ricette per i compiti tipici
 
 ### Aggiungere uno stile
-1. Voce in `STILI` (`dati.svelte.js`): `[id, nome, descrizione, [carta, inchiostro, spot], 'Font']`. L'id è lo stesso del blocco CSS.
+1. Voce in `STILI` (`lib/stili.js`, riesportato da `dati.svelte.js`): `[id, nome, descrizione, [carta, inchiostro, spot], 'Font']`. L'id è lo stesso del blocco CSS.
 2. In `src/styles/stili.css`: blocco `:root[data-stile='<id>']` (variabili e font), variante `[data-tema='scuro']`, variante `@media (prefers-color-scheme: dark)` con `:not([data-tema='chiaro'])`, poi le regole sulle classi globali.
 3. Font: pacchetto `@fontsource/…` in `package.json` e import in `src/main.js` (solo i pesi usati: pesano nel precache).
 4. Controlla ogni vista in chiaro e scuro, telefono e computer, e le correzioni in fondo a `stili.css` per gli stili con riquadro o maiuscole (`.barra`, `.margine`). **Proponi all'utente prima di aggiungere stili: ce ne sono già 28.** Il selettore in Impostazioni si costruisce da `STILI`: non serve altro codice.
 
 ### Aggiungere una vista (nuova rotta)
 1. Nuovo file in `src/views/` (`let { id } = $props()` se ha un id).
-2. In `App.svelte`: import, ramo `{:else if sezione === '…'}` (con `{#key rotta.parti[1]}` se ha id) e, se vuoi la voce in barra, una riga in `VOCI` (e in `attiva()` se ha sottopagine; sul telefono le voci oltre la quarta vanno in «Altro»).
+2. In `App.svelte`: import, ramo `{:else if sezione === '…'}` (con `{#key rotta.parti[1]}` se ha id) e, se vuoi la voce in barra, una riga in `VOCI_PRINCIPALI` o `VOCI_ALTRO` (e in `attiva()` se ha sottopagine; sul desktop le voci secondarie stanno nel menu «Altro» e in `SECONDARIE_DESKTOP`, sul telefono in `SECONDARIE` dentro «Altro»).
 3. Link con `href="#/nome"` o `vai('nome/' + id)` (`lib/rotta.svelte.js`).
 4. Testi con `T()`/`M()` per «paziente/utente». Se serve una nuova icona: `Icona.svelte`.
 
@@ -353,23 +372,23 @@ Le viste con id sono avvolte in `{#key rotta.parti[1]}` in `App.svelte`. Nessuna
 5. Prova: `tools/test-voci.mjs`, `tools/test-esporta.mjs`.
 
 ### Un nuovo tipo di dato (tabella)
-`archivio.js` (`TABELLE` + `VERSIONE`) → `dati.svelte.js` (`dati`, `carica`) → `voci.js` (`TIPO_DI`, `TABELLA_DI`, `ambitoDi`) → `custode/core.js` (`TIPI`, `SOLO_ADMIN` se i tirocinanti non devono crearlo) → `sync.svelte.js` (`cancellaDatiAula`, `creaChiave`, `raccogliTutto`) → `firestore.rules` (tipi ammessi) → `esporta-tutto.js` → test (`test-voci`, `test-custode`, `test-veloce`/`test-firebase`) → aggiornare il custode (e le regole) per l'utente.
+`archivio.js` (`TABELLE` + `VERSIONE`) → `stato.svelte.js` (`dati`, `caricaBase`) → `voci.js` (`TIPO_DI`, `TABELLA_DI`, `ambitoDi`) → `custode/core.js` (`TIPI`, `SOLO_ADMIN` se i tirocinanti non devono crearlo) → `archivio-sync.svelte.js` (`TABELLE_SYNC`, usato da `cancellaDatiAula`, `creaChiave`, `raccogliTutto`) → `firestore.rules` (tipi ammessi) → `esporta-tutto.js` → test (`test-voci`, `test-custode`, `test-veloce`/`test-firebase`) → aggiornare il custode (e le regole) per l'utente.
 
 ### Un nuovo tipo di seduta
-`TIPI` in `dati.svelte.js` (nome e breve), `ambitoDi` in `voci.js` (le sedute non di gruppo vanno in `r:<ragazzoId>`), `Crea.svelte` e `Foglio.svelte` (scelte e testi), `serie.js` se può ricorrere, `Filtri.svelte` (`tipi`). Il tipo di voce per il custode resta `seduta`: custode e regole non cambiano.
+`TIPI` in `lib/sedute.svelte.js` (riesportato da `dati.svelte.js`), `ambitoDi` in `voci.js` (le sedute non di gruppo vanno in `r:<ragazzoId>`), `Crea.svelte` e `Foglio.svelte` (scelte e testi), `serie.js` se può ricorrere, `Filtri.svelte` (`tipi`). Il tipo di voce per il custode resta `seduta`: custode e regole non cambiano.
 
 ### Cambiare il custode
-1. Modifica `custode/core.js` (logica) e/o `custode/Codice.gs` (servizi Google). Per una **nuova azione**: `azioni['nome.azione'] = function (u, d) {…}` con validatori, controllo del ruolo e dell'ambito; se è idempotente e va ripetibile, aggiungila a `RIPETIBILI`; per farla rilevare dall'app aggiungi un nome alla lista `funzioni` di `azioni['io']`. Nell'app, chiamala con `chiama('nome.azione', dati)` in `sync.svelte.js` e **tollera il custode vecchio**.
+1. Modifica `custode/core.js` (logica) e/o `custode/Codice.gs` (servizi Google). Per una **nuova azione**: `azioni['nome.azione'] = function (u, d) {…}` con validatori, controllo del ruolo e dell'ambito; se è idempotente e va ripetibile, aggiungila a `RIPETIBILI`; per farla rilevare dall'app aggiungi un nome alla lista `funzioni` di `azioni['io']`. Nell'app, chiamala con `chiama('nome.azione', dati)` (`rete-sync.svelte.js`) dal sottomodulo appropriato di `lib/centro/` e **tollera il custode vecchio**.
 2. Se cambiano i permessi (`vedeAmbito`, `SOLO_ADMIN`, chi consegna la chiave): aggiorna `firestore.rules` e rifai `npm run firebase:prova`.
 3. Test: `tools/test-custode.cjs` (logica), `tools/test-appsscript.cjs` (`Codice.gs`), `tools/test-veloce.mjs` (copia degli accessi).
 4. `npm test` (rigenera `custode-pronto/`).
 5. **Ricordare all'utente** (a fine risposta): artifact `custode-apps-script` o `npm run custode` → incollare `custode-completo.gs` al posto di `Codice.gs` → Distribuisci › Gestisci distribuzioni › matita › Nuova versione (mai una nuova distribuzione); incollare anche `appsscript.json` se cambiano gli scope; ripubblicare le regole se cambiate. Mai tornare a un custode precedente a Firestore.
 
 ### Cambiare i ritmi della sincronizzazione
-`ATTESA_MASSIMA`, `INTERVALLO_GIRO`, `INTERVALLO_VERIFICA`, `ATTESE`, `intervalloAttesa()` e `programma(ganciVeloce.attiva() ? 700 : 1000)` in `lib/centro/sync.svelte.js`. Aggiorna i testi che li citano (`Ingresso.svelte`, `docs/messa-in-servizio.md`).
+`ATTESA_MASSIMA`, `INTERVALLO_GIRO`, `INTERVALLO_VERIFICA` e `programma(ganciVeloce.attiva() ? 700 : 1000)` in `lib/centro/sync.svelte.js`; `ATTESE` in `lib/centro/rete-sync.svelte.js`; `intervalloAttesa()` in `lib/centro/chiave-sync.svelte.js`. Aggiorna i testi che li citano (`Ingresso.svelte`, `docs/messa-in-servizio.md`).
 
 ### Cambiare la corsia veloce
-Logica: `lib/centro/veloce.js` (+ test in `tools/test-veloce.mjs`); aggancio e stato: `veloce.svelte.js`; ganci in `sync.svelte.js` (`ganciVeloce`, `veloceInterno`, `applicaLive`); progetto/chiavi: `config.js`; copia degli accessi e riallineamento: `custode/core.js` (`copiaFirestore`, `specchia`, `riallinea`); regole: `firestore.rules`. Dopo ogni cambio: `npm run firebase:prova`.
+Logica: `lib/centro/veloce.js` (+ test in `tools/test-veloce.mjs`); aggancio e stato: `veloce.svelte.js`; ganci e orchestratore: `sync.svelte.js` (`veloceInterno`) e `archivio-sync.svelte.js` (`ganciVeloce`, `opzVoci`); applicazione live: `trasferimento-sync.svelte.js` (`applicaLive`); consegna chiave: `chiave-sync.svelte.js` (`chiaveRicevuta`); abilitazione: `accessi-sync.svelte.js` (`personaAbilitata`); progetto/chiavi: `config.js`; copia degli accessi e riallineamento: `custode/core.js` (`copiaFirestore`, `specchia`, `riallinea`); regole: `firestore.rules`. Dopo ogni cambio: `npm run firebase:prova`.
 
 ### Aggiungere una chiamata a un dominio esterno
 Aggiorna `connect-src` (o la direttiva giusta) nella funzione `csp()` di `vite.config.js`: in produzione, a differenza di `npm run dev`, altrimenti fallisce in silenzio.
@@ -384,7 +403,7 @@ Globale: `App.svelte` (controlla il bersaglio come per `/`; **mai a lettera sing
 `lib/programmi.js` (`daTesto`/`aTesto`) e `lib/prompt-programma.js` (il prompt deve restare coerente con il parser); test `tools/test-programmi.mjs`.
 
 ### Una nuova esportazione
-Diario in Word: `lib/esporta.js`. Esportazione completa: `lib/esporta-tutto.js` (`componi`) e `components/EsportaTutto.svelte`; se riguarda una nuova tabella, anche `raccogliTutto` in `sync.svelte.js`; test `tools/test-esporta.mjs`.
+Diario in Word: `lib/esporta.js`. Esportazione completa: `lib/esporta-tutto.js` (`componi`) e `components/EsportaTutto.svelte`; se riguarda una nuova tabella, anche `TABELLE_SYNC` (`archivio-sync.svelte.js`) e `raccogliTutto` in `lib/centro/esporta-sync.js`; test `tools/test-esporta.mjs`.
 
 ### Una nuova variabile di build o impostazione di rete
 `lib/centro/config.js` (lettura), `.env.esempio` (documentazione), `.github/workflows/pubblica.yml` (se viene da una variabile del repository), `vite.config.js` (se influisce sulla CSP).
