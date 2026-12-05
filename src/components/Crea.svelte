@@ -64,11 +64,11 @@
   let fineR = $state({ tipo: 'mai', al: '', volte: 10 });
 
   const KIND = [
-    { id: 'gruppo', nome: 'Seduta di gruppo', ico: 'gruppo', get dett() { return 'piano, resoconto, una riga per ' + T('uno'); } },
+    { id: 'gruppo', nome: 'Seduta di gruppo', ico: 'gruppo', get dett() { return 'preparazione, resoconto, appunti su ' + T('uno'); } },
     { id: 'individuale', nome: 'Seduta individuale', ico: 'persone', get dett() { return 'con ' + T('un'); } },
     { id: 'genitori', nome: 'Incontro con i genitori', ico: 'persone', get dett() { return 'finisce nel diario ' + T('del'); } },
-    { id: 'conoscenza', nome: 'Colloquio di conoscenza', ico: 'orologio', dett: 'i primi incontri, prima di iniziare' },
-    { id: 'nota', nome: 'Nota libera', ico: 'matita', dett: 'telefonate, osservazioni, idee' },
+    { id: 'conoscenza', nome: 'Primo colloquio', ico: 'orologio', dett: 'colloqui iniziali, prima di iniziare' },
+    { id: 'nota', nome: 'Nota veloce', ico: 'matita', dett: 'telefonate, osservazioni, promemoria' },
   ];
   const pronto = $derived(
     tipo === 'gruppo' ? !!gruppoId && !!data : ['individuale', 'genitori', 'conoscenza'].includes(tipo) ? !!ragazzoId && !!data : tipo === 'nota' ? !!data : false,
@@ -114,14 +114,14 @@
 <dialog bind:this={dialogo} class="crea" aria-labelledby="titolo-crea" onclose={chiudi} onclick={(e) => { if (e.target === dialogo) dialogo.close(); }}>
   <form class="foglio" onsubmit={apri}>
     <header>
-      <h2 id="titolo-crea" class="display">{tipo ? KIND.find((k) => k.id === tipo).nome : 'Cosa scrivi?'}</h2>
+      <h2 id="titolo-crea" class="display">{tipo ? KIND.find((k) => k.id === tipo).nome : 'Nuova seduta o nota'}</h2>
       <button type="button" class="btn nudo" onclick={() => dialogo.close()} aria-label="Chiudi"><Icona nome="chiudi" /></button>
     </header>
 
     {#if !tipo}
       {#if recenti.length && !opz.data}
         <div class="subito">
-          <p class="eti">Da scrivere adesso</p>
+          <p class="eti">Resoconti da completare</p>
           {#each recenti.slice(0, 3) as s (s.id)}
             <button type="button" class="seduta" onclick={() => fine('seduta/' + encodeURIComponent(s.id))}>
               <span class="display">{titoloSeduta(s)}</span><span class="sotto piccolo">{relativa(s.data)}, {oraTesto(s.ora)} · {TIPI[s.tipo].breve}</span>

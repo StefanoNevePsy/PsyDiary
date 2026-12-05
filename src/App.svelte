@@ -33,10 +33,14 @@
   let errore = $state('');
   // sul telefono le sezioni che non stanno nella barra in basso sono in «Altro»
   let altro = $state(false);
+  // menu «Altro» nella barra desktop
+  let altroDesktop = $state(false);
   // «Scrivi» sul telefono si rimpicciolisce mentre si scorre, per non coprire il testo
   let scorre = $state(false), tScorre;
   onMount(() => { const f = () => { scorre = true; clearTimeout(tScorre); tScorre = setTimeout(() => (scorre = false), 900); }; addEventListener('scroll', f, { passive: true }); return () => removeEventListener('scroll', f); });
-  const SECONDARIE = ['sospesi', 'programmi', 'impostazioni'];
+  const SECONDARIE = ['sospesi', 'programmi', 'programma', 'ricorrenze', 'impostazioni'];
+  const SECONDARIE_DESKTOP = ['sospesi', 'programmi', 'programma', 'ricorrenze'];
+  const sospesiAttivi = $derived(dati.sospesi.filter((x) => !x.usatoIn).length);
 
   onMount(() => {
     carica().then(() => (REALE ? avvia() : null)).then(() => (REALE ? avviaVeloce() : null)).catch((e) => { errore = e.message || String(e); });
@@ -44,21 +48,27 @@
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !e.target.closest?.('.cm-editor')) { e.preventDefault(); ui.cerca = true; }
       // "/" apre la ricerca solo fuori dai testi: campi, menu e editor (contenteditable)
       if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) && !e.target.isContentEditable && !e.target.closest?.('[contenteditable], .cm-editor')) { e.preventDefault(); ui.cerca = true; }
+      if (e.key === 'Escape' && altroDesktop) altroDesktop = false;
     };
+    const chiudiFuori = (e) => { if (altroDesktop && !e.target.closest?.('.nav-altro')) altroDesktop = false; };
     window.addEventListener('keydown', tasti);
-    return () => window.removeEventListener('keydown', tasti);
+    window.addEventListener('click', chiudiFuori);
+    return () => { window.removeEventListener('keydown', tasti); window.removeEventListener('click', chiudiFuori); };
   });
 
   const sezione = $derived(rotta.parti[0] || 'calendario');
-  const VOCI = [
+  const VOCI_PRINCIPALI = [
     { id: 'calendario', nome: 'Calendario', ico: 'calendario' },
     { id: 'ragazzi', get nome() { return M('tanti'); }, ico: 'persone' },
     { id: 'gruppi', nome: 'Gruppi', ico: 'gruppo' },
     { id: 'diario', nome: 'Diario', ico: 'diario' },
-    { id: 'sospesi', nome: 'In sospeso', ico: 'sospesi' },
-    { id: 'programmi', nome: 'Programmi', ico: 'programma' },
   ];
-  const attiva = (id) => sezione === id || (id === 'ragazzi' && sezione === 'ragazzo') || (id === 'gruppi' && sezione === 'gruppo') || (id === 'programmi' && sezione === 'programma') || (id === 'calendario' && (sezione === 'seduta' || sezione === 'ricorrenze'));
+  const VOCI_ALTRO = [
+    { id: 'sospesi', nome: 'Promemoria', ico: 'sospesi' },
+    { id: 'programmi', nome: 'Percorsi e materiali', ico: 'programma' },
+    { id: 'ricorrenze', nome: 'Appuntamenti fissi', ico: 'orologio' },
+  ];
+  const attiva = (id) => sezione === id || (id === 'ragazzi' && sezione === 'ragazzo') || (id === 'gruppi' && sezione === 'gruppo') || (id === 'programmi' && sezione === 'programma') || (id === 'calendario' && sezione === 'seduta');
   function tema() {
     const scuroOra = document.documentElement.dataset.tema === 'scuro' || (!document.documentElement.dataset.tema && matchMedia('(prefers-color-scheme: dark)').matches);
     impostaTema(scuroOra ? 'chiaro' : 'scuro');
@@ -77,9 +87,27 @@
     <span class="display">Psy</span><span class="mano">diary</span>
   </a>
   <nav class="navigazione" aria-label="Sezioni">
-    {#each VOCI as v (v.id)}
+    {#each VOCI_PRINCIPALI as v (v.id)}
       <a href={'#/' + v.id} class:su={attiva(v.id)} aria-current={attiva(v.id) ? 'page' : undefined}>{v.nome}</a>
     {/each}
+    <div class="nav-altro">
+      <button type="button" class="nav-altro-btn" class:su={SECONDARIE_DESKTOP.includes(sezione)} aria-expanded={altroDesktop} onclick={() => (altroDesktop = !altroDesktop)}>
+        <span>Altro</span>
+        {#if sospesiAttivi}<span class="badge-nav" aria-label={sospesiAttivi + ' promemoria'}>{sospesiAttivi}</span>{/if}
+        <span class="freccia-nav" aria-hidden="true">▾</span>
+      </button>
+      {#if altroDesktop}
+        <div class="nav-altro-menu" role="menu">
+          {#each VOCI_ALTRO as v (v.id)}
+            <a href={'#/' + v.id} class:su={attiva(v.id)} role="menuitem" onclick={() => (altroDesktop = false)}>
+              <Icona nome={v.ico} />
+              <span>{v.nome}</span>
+              {#if v.id === 'sospesi' && sospesiAttivi}<span class="badge-nav">{sospesiAttivi}</span>{/if}
+            </a>
+          {/each}
+        </div>
+      {/if}
+    </div>
   </nav>
   <div class="azioni">
     {#if REALE}<StatoSync />{/if}
@@ -89,7 +117,8 @@
     <button class="btn nudo cerca-tel" onclick={() => (ui.cerca = true)} aria-label="Cerca"><Icona nome="cerca" /></button>
     <button class="btn nudo" onclick={tema} aria-label="Cambia tema chiaro o scuro" title="Carta o inchiostro"><Icona nome="tema" /></button>
     <a class="btn nudo impost" href="#/impostazioni" aria-label="Impostazioni" title="Impostazioni"><Icona nome="ingranaggio" /></a>
-    <button class="btn pieno nuova" onclick={() => apriCrea()}><Icona nome="piu" /><span>Scrivi</span></button>
+    <button class="btn nudo nota-veloce" onclick={() => apriCrea({ tipo: 'nota' })} title="Scrivi una nota fuori seduta"><Icona nome="matita" /><span>Nota veloce</span></button>
+    <button class="btn pieno nuova" onclick={() => apriCrea()}><Icona nome="piu" /><span>Nuova seduta</span></button>
   </div>
 </header>
 
@@ -130,22 +159,26 @@
 </main>
 
 <nav class="sotto-nav" aria-label="Sezioni">
-  {#each VOCI.slice(0, 4) as v (v.id)}
+  {#each VOCI_PRINCIPALI as v (v.id)}
     <a href={'#/' + v.id} class:su={attiva(v.id)} aria-current={attiva(v.id) ? 'page' : undefined}><Icona nome={v.ico} /><span>{v.nome}</span></a>
   {/each}
-  <button class:su={SECONDARIE.includes(sezione) || ['programma'].includes(sezione)} aria-expanded={altro} onclick={() => (altro = !altro)}><Icona nome="altro" /><span>Altro</span></button>
+  <button class:su={SECONDARIE.includes(sezione)} aria-expanded={altro} onclick={() => (altro = !altro)}><Icona nome="altro" /><span>Altro</span></button>
 </nav>
 {#if altro}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="altro-sfondo" onclick={() => (altro = false)}></div>
   <nav class="altro-foglio" aria-label="Altre sezioni">
-    {#each VOCI.slice(4) as v (v.id)}
-      <a href={'#/' + v.id} class:su={attiva(v.id)} onclick={() => (altro = false)}><Icona nome={v.ico} /><span>{v.nome}</span></a>
+    {#each VOCI_ALTRO as v (v.id)}
+      <a href={'#/' + v.id} class:su={attiva(v.id)} onclick={() => (altro = false)}>
+        <Icona nome={v.ico} />
+        <span>{v.nome}</span>
+        {#if v.id === 'sospesi' && sospesiAttivi}<span class="badge-nav">{sospesiAttivi}</span>{/if}
+      </a>
     {/each}
     <a href="#/impostazioni" class:su={sezione === 'impostazioni'} onclick={() => (altro = false)}><Icona nome="ingranaggio" /><span>Impostazioni</span></a>
   </nav>
 {/if}
-<button class="scrivi-tel btn spot" class:piccolo-fab={scorre} onclick={() => apriCrea()} aria-label="Scrivi una nota"><Icona nome="piu" /><span class="fab-t">Scrivi</span></button>
+<button class="scrivi-tel btn spot" class:piccolo-fab={scorre} onclick={() => apriCrea()} aria-label="Nuova seduta o nota"><Icona nome="piu" /><span class="fab-t">Nuova</span></button>
 
 {#if ui.cerca}<Cerca chiudi={() => (ui.cerca = false)} />{/if}
 {#if ui.crea}<Crea opz={ui.crea} chiudi={chiudiCrea} />{/if}
@@ -164,35 +197,57 @@
   .marchio { display: flex; align-items: baseline; text-decoration: none; }
   .marchio .display { font-size: 27px; line-height: 1; }
   .marchio .mano { font-size: 24px; margin-left: 1px; transform: translateY(2px); }
-  .navigazione { display: flex; gap: var(--s-5); font-weight: 500; }
-  .navigazione a { position: relative; text-decoration: none; color: var(--inchiostro-2); padding: 6px 0; transition: color var(--d-breve) var(--e-uscita); }
-  .navigazione a:hover { color: var(--inchiostro); }
-  .navigazione a.su { color: var(--inchiostro); }
-  .navigazione a.su::after {
+  .navigazione { display: flex; align-items: center; gap: var(--s-5); font-weight: 500; }
+  .navigazione > a, .nav-altro-btn { position: relative; text-decoration: none; color: var(--inchiostro-2); padding: 6px 0; transition: color var(--d-breve) var(--e-uscita); background: none; border: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; font-weight: 500; }
+  .navigazione > a:hover, .nav-altro-btn:hover { color: var(--inchiostro); }
+  .navigazione > a.su, .nav-altro-btn.su { color: var(--inchiostro); }
+  .navigazione > a.su::after, .nav-altro-btn.su::after {
     content: ''; position: absolute; left: -3px; right: -3px; bottom: -1px; height: 7px;
     background: var(--spot);
     mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 8' preserveAspectRatio='none'><path d='M1 5 C 28 1, 62 7, 99 3' stroke='black' stroke-width='2.2' fill='none' stroke-linecap='round'/></svg>") center / 100% 100% no-repeat;
   }
+  .nav-altro { position: relative; }
+  .freccia-nav { font-size: 11px; opacity: 0.7; }
+  .badge-nav {
+    display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px;
+    border-radius: 999px; font-size: 11px; font-weight: 700; line-height: 1;
+    background: var(--spot-tenue); color: var(--spot-testo); font-variant-numeric: tabular-nums;
+  }
+  .nav-altro-menu {
+    position: absolute; left: 0; top: calc(100% + 8px); min-width: 230px; z-index: 650;
+    display: grid; gap: 2px; padding: 6px;
+    background: var(--carta); border: 1px solid var(--matita-forte); border-radius: var(--r-grande); box-shadow: var(--ombra);
+  }
+  .nav-altro-menu a {
+    display: flex; align-items: center; gap: var(--s-2); padding: 9px 12px; border-radius: var(--r);
+    text-decoration: none; font-weight: 600; font-size: var(--t-ui); color: var(--inchiostro);
+  }
+  .nav-altro-menu a:hover { background: var(--carta-3); }
+  .nav-altro-menu a.su { color: var(--spot-testo); background: var(--spot-tenue); }
+  .nav-altro-menu .badge-nav { margin-left: auto; }
   .azioni { margin-left: auto; display: flex; align-items: center; gap: var(--s-2); }
   .cerca {
-    display: flex; align-items: center; gap: var(--s-2); min-width: 280px; min-height: 38px; padding: 6px 4px;
+    display: flex; align-items: center; gap: var(--s-2); min-width: 220px; min-height: 38px; padding: 6px 4px;
     border: 0; border-bottom: 1.5px solid var(--matita-forte); background: transparent; color: var(--inchiostro-2); cursor: pointer; text-align: left;
   }
   .cerca span { flex: 1; }
   .cerca:hover { border-bottom-color: var(--inchiostro-2); color: var(--inchiostro); }
+  .nota-veloce { white-space: nowrap; }
+  .nuova { white-space: nowrap; }
   kbd { font: 600 11px var(--f-testo); letter-spacing: 0.04em; border: 1px solid var(--matita-forte); border-radius: var(--r); padding: 1px 5px; }
   main { outline: none; min-height: calc(100dvh - var(--barra)); }
   .carico { display: grid; place-items: center; min-height: 60vh; font-size: 28px; }
   .vuoto { padding: var(--s-7); text-align: center; color: var(--inchiostro-2); }
   .sotto-nav, .scrivi-tel, .cerca-tel { display: none; }
 
-  @media (max-width: 1100px) {
+  @media (max-width: 1240px) {
     .cerca { min-width: 0; } .cerca span, .cerca kbd { display: none; }
+    .nota-veloce span { display: none; }
     .navigazione { gap: var(--s-4); }
   }
   @media (max-width: 720px) {
     .barra { height: 52px; padding: 0 var(--s-4); gap: var(--s-3); }
-    .navigazione, .cerca, .nuova, .impost { display: none; }
+    .navigazione, .cerca, .nuova, .nota-veloce, .impost { display: none; }
     .cerca-tel { display: inline-flex; }
     .altro-sfondo { position: fixed; inset: 0; z-index: 595; background: color-mix(in oklch, var(--inchiostro) 25%, transparent); }
     .altro-foglio {

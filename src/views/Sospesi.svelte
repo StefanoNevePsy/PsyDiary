@@ -11,9 +11,9 @@
 
 <section class="sospesi">
   <header>
-    <p class="eti">{totale} idee da portare</p>
-    <h1 class="display">In sospeso</h1>
-    <p class="sotto intro">Quello che vuoi fare prima o poi, senza una data. Quando è il momento, finisce nel piano della prossima seduta con un tocco.</p>
+    <p class="eti">{totale} promemoria da portare</p>
+    <h1 class="display">Promemoria</h1>
+    <p class="sotto intro">Idee e cose da fare prima o poi, senza una data. Quando è il momento, finiscono nella preparazione della prossima seduta con un tocco.</p>
   </header>
   <div class="colonne">
     {#each gruppi as g (g.id)}

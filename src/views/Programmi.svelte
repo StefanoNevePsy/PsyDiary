@@ -31,7 +31,7 @@
 
 <section class="programmi">
   <header class="testa">
-    <div><p class="eti">{elenco.length} nella biblioteca</p><h1 class="display">Programmi</h1></div>
+    <div><p class="eti">{elenco.length} nella biblioteca</p><h1 class="display">Percorsi e materiali</h1></div>
     {#if puoGestire()}
       <div class="comandi">
         <button class="btn nudo piccolo" onclick={copia} title="Copia il prompt da dare a ChatGPT, Claude o un altro modello per preparare il documento nel formato giusto">{copiato ? '✓ Prompt copiato' : 'Copia il prompt per l\'IA'}</button>

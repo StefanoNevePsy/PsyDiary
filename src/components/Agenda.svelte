@@ -57,11 +57,13 @@
           href={'#/seduta/' + encodeURIComponent(s.id)} onclick={(e) => apri(e, s)}
           aria-current={scelta === s.id ? 'true' : undefined}
           title={`${oraTesto(s.ora)}–${oraTesto(fineOra(s.ora, s.durata))} · ${titoloSeduta(s)} · ${TIPI[s.tipo].breve}`}>
-          <span class="quando">{oraTesto(s.ora)}<span class="fine">–{oraTesto(fineOra(s.ora, s.durata))}</span></span>
+          <span class="riga-top">
+            <span class="quando">{oraTesto(s.ora)}<span class="fine">–{oraTesto(fineOra(s.ora, s.durata))}</span></span>
+            {#if segno(s)}<span class="segno-pill" class:da-scrivere={st === 'da-scrivere'}>{segno(s)}</span>{/if}
+          </span>
           <span class="chi display">{titoloSeduta(s)}</span>
           {#if alta >= 64}<span class="eti tipo">{#if s.serieId || serieDiSeduta(s)}↻ {/if}{TIPI[s.tipo].breve}</span>{/if}
           {#if alta >= 100 && s.argomento}<span class="piano">{piano(s)}</span>{/if}
-          {#if segno(s)}<span class="mano segno">{segno(s)}</span>{/if}
         </a>
       {/each}
       {#if d === oggi && minAdesso >= ore.da && minAdesso <= ore.a}
@@ -93,31 +95,34 @@
   }
   .colonna.passato { background-color: color-mix(in srgb, var(--carta-2) 50%, transparent); }
   .evento {
-    position: absolute; z-index: 1; display: flex; flex-direction: column; gap: 1px; overflow: hidden; min-width: 0;
-    padding: 4px 7px; text-decoration: none; cursor: pointer;
+    position: absolute; z-index: 1; display: flex; flex-direction: column; gap: 2px; overflow: hidden; min-width: 0;
+    padding: 5px 8px; text-decoration: none; cursor: pointer;
     background: var(--carta-2); border: 1px solid var(--matita); border-left: 3px solid var(--inchiostro);
     border-radius: var(--r-piccolo) var(--r) var(--r) var(--r-piccolo);
-    transition: box-shadow var(--d-breve) var(--e-uscita);
+    transition: box-shadow var(--d-breve) var(--e-uscita), transform var(--d-breve) var(--e-uscita);
   }
-  .evento:hover, .evento:focus-visible { z-index: 2; box-shadow: var(--ombra); }
-  .evento.scelto { background: var(--carta); box-shadow: var(--ombra); z-index: 2; }
+  .evento:hover, .evento:focus-visible { z-index: 2; box-shadow: var(--ombra); transform: translateY(-1px); }
+  .evento.scelto { background: var(--carta); border-color: var(--spot); box-shadow: var(--ombra); z-index: 2; }
   .tipo-individuale { border-left-style: dashed; }
   .tipo-genitori { border-left: 3px double var(--inchiostro); }
   .tipo-conoscenza { border-left-style: dotted; }
   .stato-da-scrivere, .stato-oggi { border-left-color: var(--spot); }
-  .quando { font-size: 11.5px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .riga-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; flex-shrink: 0; min-width: 0; }
+  .quando { font-size: 11.5px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; flex-shrink: 0; }
   .fine { font-weight: 400; color: var(--inchiostro-2); }
-  .chi { font-size: 15px; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .segno-pill {
+    font-size: 10px; font-weight: 700; line-height: 1.3; padding: 0 6px; border-radius: 999px;
+    background: var(--spot-tenue); color: var(--spot-testo); white-space: nowrap; flex-shrink: 0;
+  }
+  .segno-pill.da-scrivere { background: var(--spot); color: oklch(0.99 0.005 82); }
+  .chi { font-size: 15px; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; flex-shrink: 0; }
   .bassa { flex-direction: row; align-items: baseline; gap: 6px; padding-top: 2px; padding-bottom: 2px; }
   .bassa .chi { font-size: 13px; -webkit-line-clamp: 1; white-space: nowrap; display: block; }
+  .bassa .segno-pill { display: none; }
   .tipo { font-size: 10px; flex-shrink: 0; }
-  .quando { flex-shrink: 0; }
-  .piano { flex: 1 1 0; min-height: 0; }
-  .chi { flex-shrink: 0; }
+  .piano { flex: 1 1 0; min-height: 0; font-size: 12px; color: var(--inchiostro-2); line-height: 1.35; overflow: hidden; }
   .colonna { container-type: inline-size; }
   @container (max-width: 150px) { .chi { -webkit-line-clamp: 1; font-size: 14px; } .quando .fine { display: none; } }
-  .piano { font-size: 12px; color: var(--inchiostro-2); line-height: 1.35; overflow: hidden; }
-  .segno { position: absolute; right: 6px; bottom: 0; font-size: 15px; transform: rotate(-4deg); color: var(--spot-testo); }
   .adesso { position: absolute; left: -4px; right: 0; height: 0; border-top: 2px solid var(--spot); z-index: 3; pointer-events: none; }
   .adesso::before { content: ''; position: absolute; left: 0; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: var(--spot); }
 </style>

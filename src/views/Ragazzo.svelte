@@ -118,9 +118,9 @@
           {#if tutto}<Condivisione {r} />{/if}
           {#if pin}
             <div class="evidenza retino">
-              <span class="eti">In evidenza · <a href={'#/seduta/' + encodeURIComponent(pin.sedutaId)}>{breveAnno(pin.data)}</a></span>
+              <span class="eti">Fissato in cima · <a href={'#/seduta/' + encodeURIComponent(pin.sedutaId)}>{breveAnno(pin.data)}</a></span>
               <p>{pin.testo}</p>
-              <button type="button" class="btn nudo piccolo no-stampa" onclick={() => campo('evidenzaTolta', pin.sedutaId + ':' + pin.testo)}>Togli dall'evidenza</button>
+              <button type="button" class="btn nudo piccolo no-stampa" onclick={() => campo('evidenzaTolta', pin.sedutaId + ':' + pin.testo)}>Togli</button>
             </div>
           {/if}
           {#if tutto && (gestisce || r.cartella)}<p class="in-cartella"><Cartella valore={r.cartella || ''} proposte={cartelleDi(dati.ragazzi)} modificabile={gestisce} alCambio={(v) => campo('cartella', v)} /></p>{/if}
@@ -136,7 +136,7 @@
         <div class="schede no-stampa" role="tablist">
           <button role="tab" aria-selected={scheda === 'diario'} onclick={() => (scheda = 'diario')}>Diario <small>{voci.length}</small></button>
           <button role="tab" aria-selected={scheda === 'anagrafica'} onclick={() => (scheda = 'anagrafica')}>Anagrafica</button>
-          <button role="tab" aria-selected={scheda === 'conoscenza'} onclick={() => (scheda = 'conoscenza')}>Conoscenza <small>{colloqui.length}</small></button>
+          <button role="tab" aria-selected={scheda === 'conoscenza'} onclick={() => (scheda = 'conoscenza')}>Primi colloqui <small>{colloqui.length}</small></button>
         </div>
       {/if}
     </header>
@@ -211,13 +211,13 @@
             </fieldset>
             <Allegati elenco={r.allegati || []} {gestisce} alCambio={(x) => campo('allegati', x)} />
             <section class="appuntamenti">
-              <h3 class="eti titolo-sez">Appuntamenti ricorrenti</h3>
-              <p class="sotto piccolo">Individuali, genitori, conoscenza: compaiono da soli nel calendario, pronti per gli appunti.</p>
+              <h3 class="eti titolo-sez">Appuntamenti fissi</h3>
+              <p class="sotto piccolo">Individuali, genitori, primi colloqui: compaiono da soli nel calendario, pronti per gli appunti.</p>
               <ElencoSerie ragazzoId={id} />
             </section>
             <div class="stabili">
-              <h3 class="eti">Da tenere a mente</h3>
-              <Editor testo={r.noteStabili || ''} etichetta="Da tenere a mente" soloLettura={!gestisce}
+              <h3 class="eti">Note importanti (sempre visibili)</h3>
+              <Editor testo={r.noteStabili || ''} etichetta="Note importanti" soloLettura={!gestisce}
                 segnaposto="Informazioni che valgono sempre: attenzioni, accordi, cose da non dimenticare"
                 alCambio={(t) => campo('noteStabili', t)} />
             </div>

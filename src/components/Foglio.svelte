@@ -19,11 +19,12 @@
   import { serieDiSeduta, eccezioneSerie, spostaSeduta, spostaSerieDa } from '../lib/dati.svelte.js';
   import { descrivi } from '../lib/serie.js';
 
-  let { s: iniziale, alCambioId = () => {}, pagina = false } = $props();
+  let { s: iniziale, alCambioId = () => {}, pagina = false, chiudi = null, prec = null, succ = null, apriAltra = null } = $props();
 
   // copia locale: si scrive qui subito, si salva poco dopo
   let s = $state(untrack(() => ({ ...iniziale })));
   let stato = $state('');
+  let evidenzaAperta = $state({});
   let coda = {};
   let timer = null;
   let catena = Promise.resolve();
@@ -31,7 +32,7 @@
   function modifica(campi) {
     Object.assign(s, campi);
     Object.assign(coda, campi);
-    stato = 'scrivo…';
+    stato = 'salvataggio…';
     clearTimeout(timer);
     timer = setTimeout(scarica, 600);
   }
@@ -74,6 +75,7 @@
   // chi del gruppo quel giorno non risultava (entrato dopo, uscito prima).
   const POCHI = 4;
   const conNota = (id) => !!String((s.partecipanti || {})[id] || '').trim();
+  const haEvidenza = (id) => !!String((s.evidenza || {})[id] || '').trim() || !!evidenzaAperta[id];
   let aperti = $state([]);
   let tutte = $state(false);
   const presenti = $derived(persone.filter((p) => presente(s, p.id)));
@@ -170,21 +172,43 @@
 
 <article class="foglio" class:pagina aria-labelledby="titolo-seduta">
   <header>
-    {#if laSerie}
-      <div class="serie-riga no-stampa">
-        <span class="mano">↻</span><span class="sotto piccolo">{descrivi(laSerie)}</span>
+    <div class="barra-foglio no-stampa">
+      <div class="barra-stato">
+        {#if laSerie}
+          <span class="serie-riga">
+            <span class="mano">↻</span><span class="sotto piccolo">{descrivi(laSerie)}</span>
+          </span>
+        {/if}
+        {#if stato}
+          <span class="stato-salva" aria-live="polite">{stato}</span>
+        {/if}
       </div>
-    {/if}
-    {#if puoGestire() && !s.annullata}
-      <details class="menu-seduta no-stampa">
-        <summary aria-label="Altre azioni sulla seduta" title="Altre azioni">⋯</summary>
-        <div class="menu-voci">
-          {#if laSerie}<button type="button" onclick={(e) => { e.currentTarget.closest('details').open = false; iniziaSposta(); }}>Sposta questa seduta</button>{/if}
-          <button type="button" onclick={(e) => { e.currentTarget.closest('details').open = false; annulla(); }}>{laSerie ? 'Salta (non svolta)' : 'Non svolta'}</button>
-          {#if laSerie}<button type="button" onclick={(e) => { e.currentTarget.closest('details').open = false; gestisci = true; }}>Tutta la serie…</button>{/if}
-        </div>
-      </details>
-    {/if}
+      <div class="barra-azioni">
+        {#if prec && apriAltra}
+          <button type="button" class="btn nudo piccolo" onclick={() => apriAltra(prec)} aria-label="Seduta precedente della settimana" title="Seduta precedente"><Icona nome="sinistra" /></button>
+        {/if}
+        {#if succ && apriAltra}
+          <button type="button" class="btn nudo piccolo" onclick={() => apriAltra(succ)} aria-label="Seduta successiva della settimana" title="Seduta successiva"><Icona nome="destra" /></button>
+        {/if}
+        {#if !pagina && chiudi}
+          <a class="btn nudo piccolo" href={'#/seduta/' + encodeURIComponent(s.id)} title="Apri a pagina intera">Pagina intera</a>
+        {/if}
+        {#if puoGestire() && !s.annullata}
+          <details class="menu-seduta">
+            <summary aria-label="Altre azioni sulla seduta" title="Altre azioni">⋯</summary>
+            <div class="menu-voci">
+              <button type="button" onclick={(e) => { e.currentTarget.closest('details').open = false; iniziaSposta(); }}>Sposta data o orario</button>
+              <button type="button" onclick={(e) => { e.currentTarget.closest('details').open = false; annulla(); }}>{laSerie ? 'Salta (non svolta)' : 'Segna come non svolta'}</button>
+              {#if laSerie}<button type="button" onclick={(e) => { e.currentTarget.closest('details').open = false; gestisci = true; }}>Gestisci appuntamento fisso…</button>{/if}
+            </div>
+          </details>
+        {/if}
+        {#if chiudi}
+          <button type="button" class="btn nudo piccolo chiudi-btn" onclick={chiudi} aria-label="Chiudi il foglio" title="Chiudi (Esc)"><Icona nome="chiudi" /></button>
+        {/if}
+      </div>
+    </div>
+
     {#if spostando}
       <form class="sposta no-stampa" onsubmit={sposta}>
         {#if laSerie}
@@ -198,15 +222,16 @@
         <label class="durata"><input class="input" type="number" min="5" max="600" step="1" inputmode="numeric" bind:value={nuovaDurata} required aria-label="Durata in minuti" /><span class="sotto piccolo">min</span></label>
         <button class="btn pieno piccolo">Salva</button>
         <button type="button" class="btn nudo piccolo" onclick={() => (spostando = false)}>Annulla</button>
-        {#if laSerie && quali === 'successive'}<p class="sotto piccolo aiuto-sposta">Da questa seduta in poi la serie riparte dalla nuova data con lo stesso ritmo{laSerie.ripeti?.ogni > 1 ? ` (ogni ${laSerie.ripeti.ogni} settimane da lì)` : ''}. Le sedute di prima non cambiano.</p>{/if}
+        {#if laSerie && quali === 'successive'}<p class="sotto piccolo aiuto-sposta">Da questa seduta in poi l'appuntamento fisso riparte dalla nuova data con lo stesso ritmo{laSerie.ripeti?.ogni > 1 ? ` (ogni ${laSerie.ripeti.ogni} settimane da lì)` : ''}. Le sedute di prima non cambiano.</p>{/if}
       </form>
     {/if}
-    <p class="eti">
+
+    <p class="eti meta-riga">
       {dataTitolo} ·
       {#if puoGestire() || !laSerie}<button type="button" class="orario link" title="Cambia data, ora e durata" onclick={iniziaSposta}>{oraTesto(s.ora)}–{oraTesto(fineOra(s.ora, s.durata))}</button>{:else}{oraTesto(s.ora)}–{oraTesto(fineOra(s.ora, s.durata))}{/if}
       · {TIPI[s.tipo].breve}
-      {#if statoS === 'da-scrivere'}<span class="mano segno">da scrivere</span>{/if}
-      {#if statoS === 'oggi'}<span class="mano segno">oggi</span>{/if}
+      {#if statoS === 'da-scrivere'}<span class="badge-stato da-scrivere">Resoconto da scrivere</span>{/if}
+      {#if statoS === 'oggi'}<span class="badge-stato">Oggi</span>{/if}
     </p>
     <h2 id="titolo-seduta" class="display">
       {#if g}<a href={'#/gruppo/' + g.id}>{g.nome}</a>{:else if r}<a href={'#/ragazzo/' + r.id}>{titoloSeduta(s)}</a>{/if}
@@ -217,27 +242,42 @@
         <input class="input" value={s.chi || ''} placeholder="es. madre e padre" oninput={(e) => modifica({ chi: e.currentTarget.value })} /></label>
     {/if}
     {#if s.tipo === 'gruppo' && persone.length}
-      {#if persone.length > 8 && !presenzeAperte}
-        <button type="button" class="link presenze-sommario" onclick={() => (presenzeAperte = true)}>{persone.length - assentiN} presenti{assentiN ? ` · ${assentiN} assent${assentiN > 1 ? 'i' : 'e'}` : ''} · segna le assenze</button>
-      {:else}
-        <ul class="presenze" aria-label="Presenze: tocca per segnare un'assenza">
-          {#each persone as p (p.id)}
-            <li><button type="button" class:assente={!presente(s, p.id)} aria-pressed={presente(s, p.id)} onclick={() => alternaPresenza(p.id)} title={presente(s, p.id) ? 'Presente: tocca per segnarlo assente' : 'Assente'}><span class="av"><Immagine id={p.foto} forma="tondo" seme={p.id} iniziale={(p.breve || '?')[0]} piccola colori={false} /></span>{p.breve}</button></li>
-          {/each}
-          {#if persone.length > 8}<li><button type="button" class="link" onclick={() => (presenzeAperte = false)}>fatto</button></li>{/if}
-        </ul>
-      {/if}
+      <div class="box-presenze">
+        <div class="presenze-testa">
+          <span class="eti">Presenze · {persone.length - assentiN} su {persone.length}</span>
+          {#if persone.length <= 8 || presenzeAperte}
+            <span class="sotto piccolo">Tocca un nome per segnare un'assenza</span>
+          {/if}
+        </div>
+        {#if persone.length > 8 && !presenzeAperte}
+          <button type="button" class="link presenze-sommario" onclick={() => (presenzeAperte = true)}>{persone.length - assentiN} presenti{assentiN ? ` · ${assentiN} assent${assentiN > 1 ? 'i' : 'e'}` : ''} · segna le assenze</button>
+        {:else}
+          <ul class="presenze" aria-label="Presenze: tocca per segnare un'assenza">
+            {#each persone as p (p.id)}
+              {@const ePresente = presente(s, p.id)}
+              <li>
+                <button type="button" class="pill-presenza" class:presente={ePresente} class:assente={!ePresente} aria-pressed={ePresente} onclick={() => alternaPresenza(p.id)} title={ePresente ? 'Presente: tocca per segnarlo assente' : 'Assente: tocca per segnarlo presente'}>
+                  <span class="segno-p" aria-hidden="true">{ePresente ? '✓' : '✕'}</span>
+                  <span class="av"><Immagine id={p.foto} forma="tondo" seme={p.id} iniziale={(p.breve || '?')[0]} piccola colori={false} /></span>
+                  <span>{p.breve}</span>
+                </button>
+              </li>
+            {/each}
+            {#if persone.length > 8}<li><button type="button" class="link" onclick={() => (presenzeAperte = false)}>chiudi elenco</button></li>{/if}
+          </ul>
+        {/if}
+      </div>
     {/if}
   </header>
 
   {#if scorsa && !futura || scorsa && !s.argomento}
     <aside class="scorsa">
-      <p class="eti">Dalla volta scorsa · <a href={'#/seduta/' + scorsa.seduta.id}>{breve(scorsa.seduta.data)}</a></p>
+      <p class="eti">Promemoria dalla volta scorsa · <a href={'#/seduta/' + scorsa.seduta.id}>{breve(scorsa.seduta.data)}</a></p>
       {#if scorsa.prossima}<Md testo={scorsa.prossima} />{/if}
       {#if scorsa.rimasti.length}
         <p class="sotto piccolo">Rimasto da fare: {scorsa.rimasti.join(' · ')}</p>
       {/if}
-      <button class="btn piccolo" onclick={prendiDallaScorsa}><Icona nome="freccia" /> Portalo nel piano</button>
+      <button class="btn piccolo" onclick={prendiDallaScorsa}><Icona nome="freccia" /> Portalo nella preparazione</button>
     </aside>
   {/if}
 
@@ -246,10 +286,10 @@
   {/if}
 
   <section class="sez">
-    <h3><span class="margine mano">piano</span><span class="eti">{futura ? 'Cosa voglio fare' : 'Argomento'}</span></h3>
+    <h3><span class="eti">{futura ? 'Preparazione (cosa faremo)' : 'Preparazione / Argomento'}</span></h3>
     <div class="retino piano">
       {#key editorArgomento}
-        <Editor testo={s.argomento} compatto etichetta="Argomento della seduta" soloLettura={!mia('argomento')}
+        <Editor testo={s.argomento} compatto etichetta="Preparazione o argomento della seduta" soloLettura={!mia('argomento')}
           segnaposto={futura ? 'Scrivi l\'argomento o una lista di cose da fare (- [ ] …)' : 'Di cosa si è parlato'}
           alCambio={(t) => modifica({ argomento: t })} />
       {/key}
@@ -257,9 +297,9 @@
     {#if s.autori?.argomento && s.autori.argomento !== io().nome}<p class="autore">di {s.autori.argomento}</p>{/if}
     {#if inSospeso.length}
       <div class="sospesi">
-        <span class="eti">In sospeso</span>
+        <span class="eti">Promemoria</span>
         {#each inSospeso as q (q.id)}
-          <button class="sosp" onclick={() => usa(q)} title="Aggiungi al piano di questa seduta">+ {q.testo}</button>
+          <button class="sosp" onclick={() => usa(q)} title="Aggiungi alla preparazione di questa seduta">+ {q.testo}</button>
         {/each}
       </div>
     {/if}
@@ -267,29 +307,41 @@
 
   {#if !futura}
     <section class="sez">
-      <h3><span class="margine mano">com'è andata</span><span class="eti">Resoconto</span></h3>
-      <Editor testo={s.resoconto} etichetta="Resoconto" soloLettura={!mia('resoconto')}
+      <h3><span class="eti">Resoconto della seduta</span></h3>
+      <Editor testo={s.resoconto} etichetta="Resoconto della seduta" soloLettura={!mia('resoconto')}
         segnaposto="Clima, cosa è emerso, cosa ha funzionato. #tag e @nomi per ritrovarlo dopo"
         alCambio={(t) => modifica({ resoconto: t })} />
       {#if s.autori?.resoconto && s.autori.resoconto !== io().nome}<p class="autore">di {s.autori.resoconto}</p>{/if}
       {#if s.tipo !== 'gruppo' && s.ragazzoId}
-        <label class="evid"><span class="eti">In evidenza sulla sua pagina</span>
-          <textarea class="input" rows="2" placeholder="Nota importante: resta in cima alla pagina del paziente finché non la togli"
-            value={(s.evidenza || {})[s.ragazzoId] || ''} oninput={(e) => modifica({ evidenza: { ...(s.evidenza || {}), [s.ragazzoId]: e.currentTarget.value } })}></textarea></label>
+        {#if haEvidenza(s.ragazzoId)}
+          <label class="evid"><span class="eti">Fissato in cima alla scheda</span>
+            <textarea class="input" rows="2" placeholder="Nota importante: resta in cima alla pagina di {T('questo')} finché non la togli"
+              value={(s.evidenza || {})[s.ragazzoId] || ''} oninput={(e) => modifica({ evidenza: { ...(s.evidenza || {}), [s.ragazzoId]: e.currentTarget.value } })}></textarea></label>
+        {:else}
+          <button type="button" class="apri-evid no-stampa" onclick={() => (evidenzaAperta = { ...evidenzaAperta, [s.ragazzoId]: true })}>+ Fissa una nota in cima alla scheda</button>
+        {/if}
       {/if}
     </section>
 
     {#if s.tipo === 'gruppo'}
       <section class="sez">
-        <h3><span class="margine mano">{T('i')}</span><span class="eti">Su ciascuno</span></h3>
+        <div class="sez-testa">
+          <h3><span class="eti">Appunti sui singoli partecipanti</span></h3>
+          <span class="sotto piccolo">Finiscono nel diario di ciascuno</span>
+        </div>
         {#each conEditor as p (p.id)}
           <div class="part" data-nota-su={p.id}>
-            {#if p.paziente}<a class="chi display" href={'#/ragazzo/' + p.id}>{p.breve}</a>{:else}<span class="chi display">{p.breve}</span>{/if}
+            <div class="part-testa">
+              {#if p.paziente}<a class="chi display" href={'#/ragazzo/' + p.id}>{p.breve}</a>{:else}<span class="chi display">{p.breve}</span>{/if}
+              {#if p.paziente && !haEvidenza(p.id)}
+                <button type="button" class="apri-evid no-stampa" onclick={() => (evidenzaAperta = { ...evidenzaAperta, [p.id]: true })}>+ Fissa in cima alla scheda</button>
+              {/if}
+            </div>
             <Editor testo={(s.partecipanti || {})[p.id] || ''} compatto etichetta={'Nota su ' + p.completo}
-              segnaposto="—" alCambio={(t) => modifica({ partecipanti: { ...(s.partecipanti || {}), [p.id]: t } })} />
-            {#if p.paziente}
-              <label class="evid"><span class="eti">In evidenza sulla sua pagina</span>
-                <textarea class="input" rows="1" placeholder="Nota importante: resta in cima alla pagina di {p.breve} finché non la togli"
+              segnaposto="Scrivi una riga su {p.breve}…" alCambio={(t) => modifica({ partecipanti: { ...(s.partecipanti || {}), [p.id]: t } })} />
+            {#if p.paziente && haEvidenza(p.id)}
+              <label class="evid"><span class="eti">Fissato in cima alla scheda di {p.breve}</span>
+                <textarea class="input" rows="1" placeholder="Nota importante: resta in cima alla scheda di {p.breve} finché non la togli"
                   value={(s.evidenza || {})[p.id] || ''} oninput={(e) => modifica({ evidenza: { ...(s.evidenza || {}), [p.id]: e.currentTarget.value } })}></textarea></label>
             {/if}
           </div>
@@ -316,95 +368,116 @@
       </section>
     {/if}
   {:else}
-    <p class="futura sotto">Il resoconto si scrive dopo la seduta. Intanto il piano resta qui, e il {relativa(s.data)} te lo ritrovi pronto.</p>
+    <p class="futura sotto">Il resoconto si scrive dopo la seduta. Intanto la preparazione resta qui, e il {relativa(s.data)} te la ritrovi pronta.</p>
   {/if}
 
   <section class="sez">
-    <h3><span class="margine mano">la prossima volta</span><span class="eti">Per la prossima volta</span></h3>
-    <Editor testo={s.prossima || ''} compatto etichetta="Per la prossima volta"
-      segnaposto="Diventa il piano della prossima seduta" alCambio={(t) => modifica({ prossima: t })} />
+    <h3><span class="eti">Promemoria per la prossima seduta</span></h3>
+    <Editor testo={s.prossima || ''} compatto etichetta="Promemoria per la prossima seduta"
+      segnaposto="Ti ricomparirà automaticamente nella prossima seduta" alCambio={(t) => modifica({ prossima: t })} />
     {#if prossimaSeduta}<p class="sotto piccolo">Prossima: <a href={'#/seduta/' + encodeURIComponent(prossimaSeduta.id)}>{lunga(prossimaSeduta.data)}, {oraTesto(prossimaSeduta.ora)}</a></p>{/if}
   </section>
-
-  <footer>
-    <span class="sotto piccolo" aria-live="polite">{stato}</span>
-  </footer>
 </article>
 {#if gestisci && laSerie}<SerieDialogo se={laSerie} chiudi={() => (gestisci = false)} />{/if}
 
 <style>
   .foglio {
     position: relative; background: var(--carta-2); box-shadow: var(--ombra); border-radius: var(--r-grande);
-    padding: var(--s-5) var(--s-6) var(--s-5) 110px; display: grid; gap: var(--s-5); align-content: start;
+    border-left: 3px solid var(--spot);
+    padding: var(--s-5) var(--s-6); display: grid; gap: var(--s-5); align-content: start;
   }
-  .foglio::before { content: ''; position: absolute; left: 86px; top: 0; bottom: 0; width: 1.5px; background: var(--spot); opacity: 0.55; }
   header { display: grid; gap: var(--s-2); }
-  .serie-riga { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
-  .serie-riga .mano { font-size: 18px; }
+  .barra-foglio {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2);
+    padding-bottom: var(--s-2); border-bottom: 1px solid var(--matita);
+  }
+  .barra-stato { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; }
+  .barra-azioni { display: flex; align-items: center; gap: 2px; margin-left: auto; }
+  .stato-salva { font-size: var(--t-xs); font-weight: 600; color: var(--inchiostro-2); }
+  .serie-riga { display: inline-flex; align-items: baseline; gap: 5px; }
+  .serie-riga .mano { font-size: 17px; }
   .link { border: 0; background: none; padding: 0; font: inherit; font-size: var(--t-sm); font-weight: 600; color: var(--spot-testo); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
   .sposta { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; padding: var(--s-2) var(--s-3); border: 1px dashed var(--matita-forte); border-radius: var(--r); }
   .sposta .input { width: auto; min-height: 34px; }
   .quali { display: flex; flex-wrap: wrap; gap: 4px 14px; width: 100%; font-size: var(--t-sm); font-weight: 600; }
   .quali label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
   .aiuto-sposta { width: 100%; margin: 0; }
-  header .eti { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
-  .segno { font-size: 19px; letter-spacing: 0; text-transform: none; }
-  h2 { font-size: var(--t-xl); line-height: 1.02; }
+  .meta-riga { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+  .badge-stato {
+    font-size: 11px; font-weight: 700; letter-spacing: 0.02em; text-transform: none;
+    padding: 1px 8px; border-radius: 999px; background: var(--spot-tenue); color: var(--spot-testo);
+  }
+  .badge-stato.da-scrivere { background: var(--spot); color: oklch(0.99 0.005 82); }
+  h2 { font-size: var(--t-xl); line-height: 1.05; }
   h2 a { text-decoration: none; }
   h2 a:hover { text-decoration: underline; text-decoration-color: var(--spot); text-decoration-thickness: 1.5px; text-underline-offset: 6px; }
-  .tema { margin-top: -4px; font-size: var(--t-nota); }
+  .tema { margin-top: -2px; font-size: var(--t-nota); }
   .chi { display: grid; max-width: 320px; }
-  .presenze { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; }
-  .presenze .av { width: 26px; height: 26px; flex: none; }
-  .presenze .av :global(.iniziale) { font-size: 12px; }
-  .presenze .assente .av { opacity: 0.4; }
-  .presenze button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 4px 0; font-weight: 600; font-size: var(--t-ui); cursor: pointer; color: var(--inchiostro); }
-  .presenze button:hover { color: var(--spot-testo); }
-  .presenze button.assente { color: var(--inchiostro-3); text-decoration: line-through; text-decoration-color: var(--spot); font-weight: 400; }
+
+  .box-presenze { display: grid; gap: var(--s-2); margin-top: var(--s-2); padding: var(--s-3); background: var(--carta); border: 1px solid var(--matita); border-radius: var(--r); }
+  .presenze-testa { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+  .presenze { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .presenze .av { width: 22px; height: 22px; flex: none; }
+  .presenze .av :global(.iniziale) { font-size: 11px; }
+  .pill-presenza {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 10px 4px 8px; border-radius: 999px;
+    border: 1px solid var(--matita-forte); background: var(--carta-2); color: var(--inchiostro);
+    font-weight: 600; font-size: var(--t-sm); cursor: pointer;
+    transition: border-color var(--d-breve), background var(--d-breve), opacity var(--d-breve);
+  }
+  .pill-presenza:hover { border-color: var(--spot); }
+  .pill-presenza .segno-p { font-size: 11px; font-weight: 700; color: var(--spot-testo); }
+  .pill-presenza.assente {
+    border-style: dashed; background: transparent; color: var(--inchiostro-3);
+    text-decoration: line-through; text-decoration-color: var(--spot); font-weight: 400; opacity: 0.72;
+  }
+  .pill-presenza.assente .av { opacity: 0.45; }
+
   .scorsa { border-radius: var(--r-grande); display: grid; gap: 6px; padding: var(--s-3) var(--s-4); border: 1px dashed var(--spot); background: var(--spot-tenue); justify-items: start; }
   .scorsa :global(.md) { font-size: var(--t-ui); }
   .sez { position: relative; display: grid; gap: var(--s-2); }
   .sez h3 { display: flex; align-items: baseline; }
-  .margine {
-    /* sempre nella colonna a sinistra della riga rossa, con il bordo destro alla stessa distanza */
-    position: absolute; left: auto; right: calc(100% + 32px); width: 72px; max-width: 72px; box-sizing: border-box;
-    text-align: right; font-size: 17px; line-height: 1; overflow-wrap: break-word; hyphens: auto;
-    transform: rotate(-4deg); transform-origin: right center;
-  }
+  .sez-testa { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
   .piano { padding: var(--s-2) var(--s-3); border-radius: var(--r); }
   .autore { font-size: var(--t-xs); color: var(--inchiostro-3); font-style: italic; }
   .sospesi { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: baseline; }
   .sospesi .eti { width: 100%; }
   .sosp { border: 1px dashed var(--matita-forte); background: transparent; border-radius: 999px; padding: 3px 12px; font-size: var(--t-sm); cursor: pointer; }
   .sosp:hover { border-style: solid; border-color: var(--spot); }
-  .part { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: var(--s-3); align-items: baseline; padding: 6px 0; border-top: 1px dashed var(--matita); }
-  .part .chi { font-size: 17px; text-decoration: none; line-height: 1.3; }
+  .part { display: grid; gap: var(--s-1); padding: var(--s-2) 0; border-top: 1px dashed var(--matita); }
+  .part-testa { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+  .part .chi { font-size: 18px; text-decoration: none; line-height: 1.25; }
+  .part .chi:hover { text-decoration: underline; text-decoration-color: var(--spot); }
+  .apri-evid {
+    justify-self: start; border: 0; background: none; padding: 2px 0; cursor: pointer;
+    font-size: var(--t-xs); font-weight: 600; color: var(--inchiostro-3);
+  }
+  .apri-evid:hover { color: var(--spot-testo); }
   .assenti { margin-top: 4px; }
   .nomi { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding-top: 6px; border-top: 1px dashed var(--matita); }
   .nomi .chip { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--matita-forte); background: transparent; color: var(--inchiostro); border-radius: 999px; padding: 3px 10px 3px 6px; font: inherit; font-size: var(--t-sm); font-weight: 600; cursor: pointer; }
   .nomi .chip:hover { border-color: var(--spot); color: var(--spot-testo); }
   .nomi .chip.tenue { border-style: dashed; font-weight: 400; color: var(--inchiostro-2); }
   .nomi :global(.ico) { width: 14px; height: 14px; }
-  .presenze-sommario { justify-self: start; margin-top: 4px; }
+  .presenze-sommario { justify-self: start; }
   .futura { font-style: italic; max-width: 52ch; }
-  footer { display: flex; justify-content: space-between; align-items: center; gap: var(--s-3); border-top: 1px solid var(--matita); padding-top: var(--s-3); }
-  @media (max-width: 720px) {
-    .foglio { padding: var(--s-4) var(--s-4) var(--s-5) 40px; box-shadow: none; }
-    .foglio::before { left: 26px; }
-    .margine { display: none; }
-    h2 { font-size: var(--t-lg); }
-    .part { grid-template-columns: 1fr; gap: 0; }
-  }
   .orario { font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
   .durata { display: inline-flex; align-items: center; gap: 4px; }
   .durata .input { width: 5.5em; }
-  .evid { display: grid; gap: 4px; margin-top: var(--s-3); }
+  .evid { display: grid; gap: 4px; margin-top: var(--s-2); }
   .evid textarea { resize: vertical; min-height: 40px; border-left: 0; background: var(--spot-tenue); }
-  header { position: relative; }
-  .menu-seduta { position: absolute; top: 0; right: 0; z-index: 5; }
-  .menu-seduta summary { list-style: none; display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--matita-forte); border-radius: 999px; cursor: pointer; font-size: 20px; line-height: 1; }
+  .menu-seduta { position: relative; z-index: 5; }
+  .menu-seduta summary { list-style: none; display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid var(--matita-forte); border-radius: 999px; cursor: pointer; font-size: 18px; line-height: 1; }
+  .menu-seduta summary:hover { background: var(--carta-3); }
   .menu-seduta summary::-webkit-details-marker { display: none; }
-  .menu-voci { position: absolute; right: 0; top: 50px; min-width: 220px; display: grid; padding: 4px; background: var(--carta); border: 1px solid var(--matita-forte); border-radius: var(--r); box-shadow: var(--ombra); }
-  .menu-voci button { border: 0; background: none; font: inherit; text-align: left; padding: 10px 12px; min-height: 44px; border-radius: var(--r-piccolo); cursor: pointer; }
+  .menu-voci { position: absolute; right: 0; top: 40px; min-width: 220px; display: grid; padding: 4px; background: var(--carta); border: 1px solid var(--matita-forte); border-radius: var(--r); box-shadow: var(--ombra); }
+  .menu-voci button { border: 0; background: none; font: inherit; text-align: left; padding: 10px 12px; min-height: 40px; border-radius: var(--r-piccolo); cursor: pointer; }
   .menu-voci button:hover { background: var(--carta-3); }
+  .chiudi-btn { padding-inline: 8px; }
+
+  @media (max-width: 720px) {
+    .foglio { padding: var(--s-4); box-shadow: none; }
+    h2 { font-size: var(--t-lg); }
+  }
 </style>
