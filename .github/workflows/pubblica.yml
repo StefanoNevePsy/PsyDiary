@@ -64,25 +64,25 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Controlla che GitHub Pages sia attivo
         id: pagine
-        if: github.ref_name == github.event.repository.default_branch
+        if: github.ref_name == github.event.repository.default_branch || github.event_name == 'workflow_dispatch'
         continue-on-error: true
         uses: actions/configure-pages@v5
         with:
           enablement: true
       - name: GitHub Pages non è attivo
-        if: github.ref_name == github.event.repository.default_branch && steps.pagine.outcome == 'failure'
+        if: (github.ref_name == github.event.repository.default_branch || github.event_name == 'workflow_dispatch') && steps.pagine.outcome == 'failure'
         run: |
           echo "::error::GitHub Pages non è ancora attivo. Una volta sola: Settings → Pages → Source: GitHub Actions, poi Actions → Pubblica PsyDiary → Re-run."
           echo "### ⚠️ Manca un clic: Settings → Pages → Source: **GitHub Actions**, poi rilancia questa Action." >> "$GITHUB_STEP_SUMMARY"
           exit 1
       - uses: actions/upload-pages-artifact@v3
-        if: github.ref_name == github.event.repository.default_branch
+        if: github.ref_name == github.event.repository.default_branch || github.event_name == 'workflow_dispatch'
         with:
           path: dist
 
   pubblica:
     name: Pubblica su GitHub Pages
-    if: github.ref_name == github.event.repository.default_branch
+    if: github.ref_name == github.event.repository.default_branch || github.event_name == 'workflow_dispatch'
     needs: costruisci
     runs-on: ubuntu-latest
     environment:
