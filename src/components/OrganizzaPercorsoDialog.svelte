@@ -6,7 +6,7 @@
   import {
     unitaInOrdine, statoUnita, avanzamento, anticipa, sposta,
     inizializzaOrdineUnita, spostaUnitaLibera, ripristinaOrdineModuli,
-    spostaModuloAllaPosizione, spostaUnitaAllaPosizione, spostaUnitaNelModulo, alternaGiaFatta,
+    spostaModuloAllaPosizione, spostaUnitaAllaPosizione, spostaUnitaNelModulo, alternaGiaFatta, alternaInCorso,
   } from '../lib/programmi.js';
   import { eCatalogoA3 } from '../lib/a3/meta.js';
   import Icona from './Icona.svelte';
@@ -43,13 +43,14 @@
   const listaLibera = $derived(a ? unitaInOrdine(a) : []);
 
   const conteggi = $derived.by(() => {
-    const c = { fatta: 0, prevista: 0, 'da-fare': 0, saltata: 0 };
+    const c = { fatta: 0, 'in-corso': 0, prevista: 0, 'da-fare': 0, saltata: 0 };
     for (const v of st.values()) if (v.stato in c) c[v.stato] += 1;
     return c;
   });
 
   const STATO_INFO = {
     fatta: { segno: '✓', etichetta: 'Fatta' },
+    'in-corso': { segno: '◐', etichetta: 'In corso' },
     prevista: { segno: '◷', etichetta: 'Prevista' },
     saltata: { segno: '–', etichetta: 'Saltata' },
     'da-fare': { segno: '○', etichetta: 'Da fare' },
@@ -98,6 +99,7 @@
         <h2 id="org-titolo" class="display">{a.nome}</h2>
         <div class="org-stats">
           <span class="pill-stato s-fatta">✓ {conteggi.fatta} fatte</span>
+          <span class="pill-stato s-incorso">◐ {conteggi['in-corso']} in corso</span>
           <span class="pill-stato s-prevista">◷ {conteggi.prevista} previste</span>
           <span class="pill-stato s-dafare">○ {conteggi['da-fare']} da fare</span>
           {#if conteggi.saltata}<span class="pill-stato s-saltata">– {conteggi.saltata} saltate</span>{/if}
@@ -175,7 +177,7 @@
                 <div class="org-tappa-meta">
                   <span class="badge-mod" style={`--mod-col: ${colMod(m)};`}>{m.codice || m.nome || 'Modulo'}</span>
                   <span class={'badge-stato stato-' + x.stato}>{info.segno} {info.etichetta}</span>
-                  {#each [...x.fatte, ...x.previste].slice(0, 2) as s (s.id)}
+                  {#each [...(x.fatte || []), ...(x.inCorsoSedute || []), ...(x.previste || [])].slice(0, 2) as s (s.id)}
                     <a class="link-seduta piccolo" href={'#/seduta/' + encodeURIComponent(s.id)} onclick={() => onChiudi?.()}>{breve(s.data)}</a>
                   {/each}
                 </div>
@@ -191,11 +193,16 @@
                   <button type="button" class="btn nudo piccolo" onclick={() => onCambia?.((y) => spostaUnitaLibera(y, u.id, -1))} disabled={k === 0} aria-label="Sposta su"><Icona nome="su" /></button>
                   <button type="button" class="btn nudo piccolo" onclick={() => onCambia?.((y) => spostaUnitaLibera(y, u.id, 1))} disabled={k === listaLibera.length - 1} aria-label="Sposta giù"><Icona nome="giu" /></button>
                   {#if !x.fatte?.length}
+                    {#if !x.inCorsoSedute?.length}
+                      <button type="button" class="btn nudo piccolo btn-incorso" class:attivo={x.inCorsoManuale} aria-pressed={!!x.inCorsoManuale} onclick={() => onCambia?.((y) => alternaInCorso(y, u.id))} title={x.inCorsoManuale ? 'Togli lo stato In corso' : 'Segna come attualmente in corso (anche più unità insieme)'}>
+                        {x.inCorsoManuale ? '◐ In corso' : 'In corso'}
+                      </button>
+                    {/if}
                     <button type="button" class="btn nudo piccolo" onclick={() => onCambia?.((y) => alternaGiaFatta(y, u.id))} title={x.giaFatta ? 'Segna come ancora da fare' : 'Segna come già svolta in precedenza'}>
                       {x.giaFatta ? 'Da fare' : 'Già fatta'}
                     </button>
                   {/if}
-                  {#if x.stato === 'da-fare'}
+                  {#if x.stato === 'da-fare' || x.stato === 'in-corso'}
                     <button type="button" class="btn nudo piccolo" onclick={() => onCambia?.((y) => ({ ...y, saltate: [...(y.saltate || []), u.id] }))}>Salta</button>
                   {:else if x.stato === 'saltata'}
                     <button type="button" class="btn nudo piccolo" onclick={() => onCambia?.((y) => ({ ...y, saltate: (y.saltate || []).filter((kk) => kk !== u.id) }))}>Riprendi</button>
@@ -289,10 +296,10 @@
                     <span class={'badge-stato stato-' + x.stato} title={info.etichetta}>{info.segno}</span>
                     <span class="org-u-testo">
                       <span class="org-u-tit">{u.titolo}{u.facoltativa ? ' (facoltativa)' : ''}</span>
-                      {#if x.fatte?.length || x.previste?.length}
+                      {#if x.fatte?.length || x.inCorsoSedute?.length || x.previste?.length || x.stato === 'in-corso'}
                         <span class="sotto piccolo">
                           {info.etichetta}
-                          {#each [...x.fatte, ...x.previste].slice(0, 2) as s (s.id)}
+                          {#each [...(x.fatte || []), ...(x.inCorsoSedute || []), ...(x.previste || [])].slice(0, 2) as s (s.id)}
                             {' '}<a class="link-seduta" href={'#/seduta/' + encodeURIComponent(s.id)} onclick={() => onChiudi?.()}>{breve(s.data)}</a>
                           {/each}
                         </span>
@@ -306,11 +313,16 @@
                         <button type="button" class="btn nudo piccolo" onclick={() => onCambia?.((y) => ({ ...y, moduli: y.moduli.map((mm) => (mm.id === m.id ? { ...mm, unita: sposta(mm.unita, j, -1) } : mm)) }))} disabled={j === 0} aria-label="Sposta su"><Icona nome="su" /></button>
                         <button type="button" class="btn nudo piccolo" onclick={() => onCambia?.((y) => ({ ...y, moduli: y.moduli.map((mm) => (mm.id === m.id ? { ...mm, unita: sposta(mm.unita, j, 1) } : mm)) }))} disabled={j === m.unita.length - 1} aria-label="Sposta giù"><Icona nome="giu" /></button>
                         {#if !x.fatte?.length}
+                          {#if !x.inCorsoSedute?.length}
+                            <button type="button" class="btn nudo piccolo btn-incorso" class:attivo={x.inCorsoManuale} aria-pressed={!!x.inCorsoManuale} onclick={() => onCambia?.((y) => alternaInCorso(y, u.id))} title={x.inCorsoManuale ? 'Togli lo stato In corso' : 'Segna come attualmente in corso (anche più unità insieme)'}>
+                              {x.inCorsoManuale ? '◐ In corso' : 'In corso'}
+                            </button>
+                          {/if}
                           <button type="button" class="btn nudo piccolo" onclick={() => onCambia?.((y) => alternaGiaFatta(y, u.id))} title={x.giaFatta ? 'Segna come ancora da fare' : 'Segna come già svolta in precedenza'}>
                             {x.giaFatta ? 'Da fare' : 'Già fatta'}
                           </button>
                         {/if}
-                        {#if x.stato === 'da-fare'}
+                        {#if x.stato === 'da-fare' || x.stato === 'in-corso'}
                           <button type="button" class="btn nudo piccolo" onclick={() => onCambia?.((y) => ({ ...y, saltate: [...(y.saltate || []), u.id] }))}>Salta</button>
                         {:else if x.stato === 'saltata'}
                           <button type="button" class="btn nudo piccolo" onclick={() => onCambia?.((y) => ({ ...y, saltate: (y.saltate || []).filter((kk) => kk !== u.id) }))}>Riprendi</button>
@@ -365,6 +377,7 @@
     border: 1px solid var(--matita); background: var(--carta);
   }
   .pill-stato.s-fatta { border-color: var(--g-verde); color: var(--g-verde); background: color-mix(in oklch, var(--g-verde) 10%, var(--carta)); }
+  .pill-stato.s-incorso { border-color: #b07a20; color: #b07a20; background: color-mix(in oklch, #b07a20 14%, var(--carta)); }
   .pill-stato.s-prevista { border-color: var(--g-arancio); color: var(--g-arancio); background: color-mix(in oklch, var(--g-arancio) 12%, var(--carta)); }
   .pill-stato.s-dafare { border-color: var(--matita-forte); color: var(--inchiostro-2); }
   .pill-stato.s-saltata { color: var(--inchiostro-3); text-decoration: line-through; }
@@ -431,8 +444,15 @@
     background: var(--carta-2); color: var(--inchiostro-2);
   }
   .badge-stato.stato-fatta { color: var(--g-verde); background: color-mix(in oklch, var(--g-verde) 14%, var(--carta)); }
+  .badge-stato.stato-in-corso { color: #b07a20; background: color-mix(in oklch, #b07a20 16%, var(--carta)); }
   .badge-stato.stato-prevista { color: var(--g-arancio); background: color-mix(in oklch, var(--g-arancio) 15%, var(--carta)); }
   .badge-stato.stato-saltata { color: var(--inchiostro-3); }
+  .btn-incorso.attivo {
+    color: #b07a20;
+    background: color-mix(in oklch, #b07a20 14%, var(--carta));
+    border: 1px solid color-mix(in oklch, #b07a20 45%, transparent);
+    font-weight: 700;
+  }
 
   .org-libera {
     list-style: none; margin: 0; padding: 0;

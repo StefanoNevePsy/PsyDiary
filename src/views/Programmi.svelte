@@ -9,7 +9,7 @@
   import { T } from '../lib/parole.svelte.js';
   import {
     nuovoProgramma, daTesto, DESTINATARI,
-    avanzamento, prossima, statoUnita, percorsoConcluso,
+    avanzamento, prossima, statoUnita, percorsoConcluso, unitaInOrdine,
   } from '../lib/programmi.js';
   import { breve } from '../lib/date.js';
   import { CATALOGO_A3_META, ID_A3, eCatalogoA3 } from '../lib/a3/meta.js';
@@ -177,6 +177,7 @@
           {@const a = item.a}
           {@const av = item.av}
           {@const pr = item.pr}
+          {@const inCorsoUnita = unitaInOrdine(a).filter(({ unita }) => item.st.get(unita.id)?.stato === 'in-corso')}
           {@const isA3 = eCatalogoA3(a)}
           <article class="carta carta-avviato">
             <div class="carta-top">
@@ -191,7 +192,7 @@
 
             <div class="avanzamento-box">
               <div class="av-riga">
-                <span class="sotto piccolo"><strong>{av.fatte}</strong> di {av.totale} unità completate</span>
+                <span class="sotto piccolo"><strong>{av.fatte}</strong> di {av.totale} unità completate{av.inCorso ? ` · ${av.inCorso} in corso` : ''}</span>
                 <span class="sotto piccolo">{av.totale ? Math.round((100 * av.fatte) / av.totale) : 0}%</span>
               </div>
               <div class="barra" role="progressbar" aria-valuemin="0" aria-valuemax={av.totale} aria-valuenow={av.fatte} aria-label={'Avanzamento ' + a.nome + ' per ' + item.soggettoNome}>
@@ -199,7 +200,21 @@
               </div>
             </div>
 
-            {#if pr}
+            {#if inCorsoUnita.length}
+              <div class="incorso-box">
+                <span class="eti">In corso ({inCorsoUnita.length})</span>
+                <ul class="incorso-elenco">
+                  {#each inCorsoUnita as { modulo: modIc, unita: uIc } (uIc.id)}
+                    <li style={modIc?.coloreCategoria ? `--mod-col: ${modIc.coloreCategoria};` : ''}>
+                      <span class="incorso-tit">{uIc.codice ? uIc.codice + ' · ' : ''}{uIc.titolo}</span>
+                      {#if isA3}
+                        <a class="link-apri-ic" href={hrefUnitaA3({ programmaId: a.programmaId, unitaId: uIc.id, gruppoId: item.tipoSoggetto === 'gruppo' ? item.o.id : '', fase: 'aula' })}>Apri</a>
+                      {/if}
+                    </li>
+                  {/each}
+                </ul>
+              </div>
+            {:else if pr}
               <div class="prossima-box" style={pr.modulo?.coloreCategoria ? `--mod-col: ${pr.modulo.coloreCategoria};` : ''}>
                 {#if isA3 && pr.modulo}
                   <MiniaturaModuloA3 moduloId={pr.modulo.id} colore={pr.modulo.coloreCategoria} dimensione="sm" />
@@ -214,8 +229,9 @@
             <div class="mod">
               {#each a.moduli || [] as m, i (m.id)}
                 {@const fatte = (m.unita || []).filter((u) => item.st.get(u.id)?.stato === 'fatta').length}
+                {@const haInCorso = (m.unita || []).some((u) => item.st.get(u.id)?.stato === 'in-corso')}
                 {@const tot = (m.unita || []).length}
-                <div class="m" class:concluso={tot && fatte === tot} class:corrente={pr && pr.modulo?.id === m.id} title={m.nome} style={m.coloreCategoria ? `--mod-col: ${m.coloreCategoria};` : ''}>
+                <div class="m" class:concluso={tot && fatte === tot} class:corrente={haInCorso || (pr && pr.modulo?.id === m.id)} title={m.nome} style={m.coloreCategoria ? `--mod-col: ${m.coloreCategoria};` : ''}>
                   {#if isA3}
                     <MiniaturaModuloA3 moduloId={m.id} colore={m.coloreCategoria} dimensione="sm" />
                   {:else}
@@ -456,6 +472,18 @@
   }
   .prossima-testo { display: grid; gap: 1px; min-width: 0; font-size: var(--t-sm); line-height: 1.25; }
   .prossima-testo strong { overflow-wrap: anywhere; }
+
+  .incorso-box {
+    display: grid; gap: 6px;
+    padding: 8px 10px; border-radius: var(--r);
+    background: var(--carta); border: 1px solid color-mix(in oklch, #b07a20 45%, var(--matita));
+    border-left: 4px solid #b07a20;
+  }
+  .incorso-box .eti { color: #b07a20; }
+  .incorso-elenco { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+  .incorso-elenco li { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: var(--t-sm); line-height: 1.25; }
+  .incorso-tit { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+  .link-apri-ic { flex: none; font-size: var(--t-xs); font-weight: 700; color: var(--spot-testo); text-decoration: underline; }
 
   /* Griglia moduli compatta e senza sovrapposizioni */
   .mod { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: var(--s-1) 0; }

@@ -60,10 +60,11 @@
       {#if trovata.unita.obiettivi}<p class="sotto piccolo">{trovata.unita.obiettivi}</p>{/if}
       {#if !trovata.libera}
         <p class="esito sotto piccolo">
-          {#if fatta}<span class="ok">✓ fatta</span>{s.programma.esito === 'fatta' ? '' : ' (con il resoconto)'} · <button type="button" class="link" onclick={() => esito('non-fatta')}>segna come non fatta</button>
+          {#if fatta}<span class="ok">✓ fatta</span>{s.programma.esito === 'fatta' ? '' : ' (con il resoconto)'} · <button type="button" class="link" onclick={() => esito('in-corso')}>ancora in corso</button> · <button type="button" class="link" onclick={() => esito('non-fatta')}>segna come non fatta</button>
+          {:else if s.programma.esito === 'in-corso'}<span class="in-corso">◐ in corso</span>: continua nelle prossime sedute · <button type="button" class="link" onclick={() => esito('fatta')}>segna come fatta</button> · <button type="button" class="link" onclick={() => esito(null)}>annulla</button>
           {:else if s.programma.esito === 'non-fatta'}non fatta: resta da fare per la prossima · <button type="button" class="link" onclick={() => esito(null)}>annulla</button>
-          {:else if passata}<button type="button" class="link" onclick={() => esito('fatta')}>segna come fatta</button>
-          {:else}diventa fatta quando scrivi il resoconto{/if}
+          {:else if passata}<button type="button" class="link" onclick={() => esito('fatta')}>segna come fatta</button> · <button type="button" class="link" onclick={() => esito('in-corso')}>segna in corso</button>
+          {:else}diventa fatta quando scrivi il resoconto · <button type="button" class="link" onclick={() => esito('in-corso')}>segna in corso</button>{/if}
         </p>
       {/if}
     </div>
@@ -112,7 +113,7 @@
         {#each unitaInOrdine(a) as { modulo: m, unita: u, n } (u.id)}
           {@const x = st.get(u.id)}
           <button type="button" role="option" aria-selected={s.programma?.unita === u.id} class={'stato-' + x.stato} onclick={() => usa(a, u.id)}>
-            <span class="segno">{x.stato === 'fatta' ? '✓' : x.stato === 'prevista' ? '◷' : x.stato === 'saltata' ? '–' : '○'}</span> {n}. {u.titolo}{u.facoltativa ? ' (facoltativa)' : ''} <span class="sotto piccolo">({m.codice || m.nome})</span>
+            <span class="segno">{x.stato === 'fatta' ? '✓' : x.stato === 'in-corso' ? '◐' : x.stato === 'prevista' ? '◷' : x.stato === 'saltata' ? '–' : '○'}</span> {n}. {u.titolo}{u.facoltativa ? ' (facoltativa)' : ''} <span class="sotto piccolo">({m.codice || m.nome})</span>
           </button>
         {/each}
       {:else}
@@ -121,7 +122,7 @@
           {#each m.unita || [] as u (u.id)}
             {@const x = st.get(u.id)}
             <button type="button" role="option" aria-selected={s.programma?.unita === u.id} class={'stato-' + x.stato} onclick={() => usa(a, u.id)}>
-              <span class="segno">{x.stato === 'fatta' ? '✓' : x.stato === 'prevista' ? '◷' : x.stato === 'saltata' ? '–' : '○'}</span> {u.titolo}{u.facoltativa ? ' (facoltativa)' : ''}
+              <span class="segno">{x.stato === 'fatta' ? '✓' : x.stato === 'in-corso' ? '◐' : x.stato === 'prevista' ? '◷' : x.stato === 'saltata' ? '–' : '○'}</span> {u.titolo}{u.facoltativa ? ' (facoltativa)' : ''}
             </button>
           {/each}
         {/each}
@@ -144,6 +145,7 @@
   .dal-programma:not(:has(.img)) .testo { grid-column: 1 / 3; }
   .tit { font-size: 19px; line-height: 1.15; }
   .esito .ok { color: var(--spot-testo); font-weight: 700; }
+  .esito .in-corso { color: #b07a20; font-weight: 700; }
   .link { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--spot-testo); text-decoration: underline; cursor: pointer; }
   .bottoni { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
   .scelta-unita { display: grid; gap: 2px; padding: var(--s-2) var(--s-4); border: 1px solid var(--matita); border-radius: var(--r); background: var(--carta); max-height: 340px; overflow: auto; }
@@ -153,6 +155,7 @@
   .scelta-unita button[aria-selected='true'] { font-weight: 700; }
   .scelta-unita .segno { display: inline-block; width: 16px; color: var(--inchiostro-3); }
   .scelta-unita .stato-fatta { color: var(--inchiostro-3); }
+  .scelta-unita .stato-in-corso .segno { color: #b07a20; font-weight: 700; }
   .scelta-unita .stato-saltata { text-decoration: line-through; color: var(--inchiostro-3); }
   @media (max-width: 640px) { .dal-programma { grid-template-columns: auto 1fr; } .bottoni { grid-column: 1 / -1; justify-content: flex-start; } }
 </style>

@@ -7,12 +7,12 @@
 //     libere: [{ id, titolo, attivita, durata }] }          ← menù di attività libere
 // Assegnazione (dentro il gruppo, la classe o il paziente, in .programmi):
 //   { id, programmaId, catalogo?, nome, dal, versione, moduli, libere,
-//     ordineUnita?: [idUnità], saltate: [idUnità], chiusa }
+//     ordineUnita?: [idUnità], inCorso?: [idUnità], giaFatte?: [idUnità], saltate: [idUnità], chiusa }
 //   È una COPIA del programma: l'ordine dei moduli e delle unità si cambia qui,
 //   per quel gruppo, senza toccare la biblioteca né gli altri. Se è presente
 //   ordineUnita, le unità possono essere riordinate liberamente anche spezzando i moduli.
 // Seduta collegata: seduta.programma = { assegnazione, unita, libera?, esito?, vpx?, schede?, checklist?, noteA3? }
-//   esito: 'fatta' | 'non-fatta' (scelto a mano); senza esito è fatta quando
+//   esito: 'fatta' | 'in-corso' | 'non-fatta' (scelto a mano); senza esito è fatta quando
 //   ha il resoconto.
 // Il ritmo è per sedute: la prossima unità è la prima non ancora fatta né già
 // prevista in un'altra seduta; un annullamento non consuma niente.
@@ -203,29 +203,40 @@ const scritto = (t) => !!(t && String(t).replace(/[\s#>*_\-[\]x]/gi, '').length)
 export function sedutaFatta(s) {
   if (!s?.programma || s.annullata) return false;
   if (s.programma.esito === 'fatta') return true;
-  if (s.programma.esito === 'non-fatta') return false;
+  if (s.programma.esito === 'non-fatta' || s.programma.esito === 'in-corso') return false;
   return scritto(s.resoconto);
 }
 /**
- * Lo stato di ogni unità: Map(idUnità → { stato, sedute, fatte, previste, giaFatta }).
- * stato: 'fatta' | 'prevista' (in una seduta, non ancora fatta) | 'saltata' | 'da-fare'
+ * Lo stato di ogni unità: Map(idUnità → { stato, sedute, fatte, previste, inCorsoSedute, giaFatta, inCorsoManuale }).
+ * stato: 'fatta' | 'in-corso' | 'prevista' (in una seduta, non ancora fatta) | 'saltata' | 'da-fare'
  */
 export function statoUnita(as, sedute) {
   const mie = (sedute || []).filter((s) => s.programma?.assegnazione === as.id && !s.programma.libera && !s.annullata);
   const giaFatteSet = new Set(as.giaFatte || []);
+  const inCorsoSet = new Set(as.inCorso || []);
   const out = new Map();
   for (const { unita } of unitaInOrdine(as)) {
     const sue = mie.filter((s) => s.programma.unita === unita.id).sort((a, b) => (a.data + (a.ora || '')).localeCompare(b.data + (b.ora || '')));
     const fatte = sue.filter(sedutaFatta);
     const giaFatta = !fatte.length && giaFatteSet.has(unita.id);
-    const previste = sue.filter((s) => !sedutaFatta(s) && s.programma.esito !== 'non-fatta');
-    const stato = fatte.length || giaFatta ? 'fatta' : previste.length ? 'prevista' : (as.saltate || []).includes(unita.id) ? 'saltata' : 'da-fare';
-    out.set(unita.id, { stato, sedute: sue, fatte, previste, giaFatta });
+    const inCorsoSedute = sue.filter((s) => s.programma.esito === 'in-corso');
+    const inCorsoManuale = inCorsoSet.has(unita.id);
+    const previste = sue.filter((s) => !sedutaFatta(s) && s.programma.esito !== 'non-fatta' && s.programma.esito !== 'in-corso');
+    const stato = fatte.length || giaFatta
+      ? 'fatta'
+      : (inCorsoManuale || inCorsoSedute.length)
+        ? 'in-corso'
+        : previste.length
+          ? 'prevista'
+          : (as.saltate || []).includes(unita.id)
+            ? 'saltata'
+            : 'da-fare';
+    out.set(unita.id, { stato, sedute: sue, fatte, previste, inCorsoSedute, giaFatta, inCorsoManuale });
   }
   return out;
 }
 
-/** Segna o toglie un'unità come già completata prima dell'uso di PsyDiary (rimuovendola da saltate). */
+/** Segna o toglie un'unità come già completata prima dell'uso di PsyDiary (rimuovendola da saltate e inCorso). */
 export function alternaGiaFatta(as, uid) {
   const cur = new Set(as.giaFatte || []);
   if (cur.has(uid)) {
@@ -236,28 +247,58 @@ export function alternaGiaFatta(as, uid) {
   return {
     ...as,
     giaFatte: [...cur],
+    inCorso: (as.inCorso || []).filter((k) => k !== uid),
+    saltate: (as.saltate || []).filter((k) => k !== uid),
+  };
+}
+
+/** Segna o toglie manualmente un'unità come "in corso" (può valere per più unità contemporaneamente). */
+export function alternaInCorso(as, uid) {
+  const cur = new Set(as.inCorso || []);
+  if (cur.has(uid)) {
+    cur.delete(uid);
+    return { ...as, inCorso: [...cur] };
+  }
+  cur.add(uid);
+  return {
+    ...as,
+    inCorso: [...cur],
+    giaFatte: (as.giaFatte || []).filter((k) => k !== uid),
     saltate: (as.saltate || []).filter((k) => k !== uid),
   };
 }
 /**
  * La prossima unità da proporre in una seduta (o null a programma finito).
- * Non conta la seduta stessa (per poter proporre di nuovo dopo "Togli").
- * Le unità facoltative non si propongono da sole: si scelgono.
+ * Preferisce un'unità attualmente "in-corso" non già prevista in un'altra seduta;
+ * altrimenti la prima unità non facoltativa "da-fare".
+ * Non conta la seduta stessa (per poter proporre di nuovo dopo "Togli"/"Annulla").
  */
 export function prossima(as, sedute, sedutaId = null) {
   const altre = (sedute || []).filter((s) => s.id !== sedutaId);
   const st = statoUnita(as, altre);
-  return unitaInOrdine(as).find(({ unita }) => !unita.facoltativa && st.get(unita.id).stato === 'da-fare') || null;
+  const ordinate = unitaInOrdine(as);
+  return (
+    ordinate.find(({ unita }) => !unita.facoltativa && st.get(unita.id).stato === 'in-corso' && !st.get(unita.id).previste.length) ||
+    ordinate.find(({ unita }) => !unita.facoltativa && st.get(unita.id).stato === 'da-fare') ||
+    null
+  );
 }
-/** Le prossime n unità da fare, in ordine (per le sedute future non ancora decise). */
+/** Le prossime n unità da fare, in ordine (prima quelle già "in-corso" senza seduta futura prevista, poi "da-fare"). */
 export function prossimeN(as, sedute, n) {
   const st = statoUnita(as, sedute);
-  return unitaInOrdine(as).filter(({ unita }) => !unita.facoltativa && st.get(unita.id).stato === 'da-fare').slice(0, n);
+  const ordinate = unitaInOrdine(as).filter(({ unita }) => !unita.facoltativa);
+  const inCorso = ordinate.filter(({ unita }) => st.get(unita.id).stato === 'in-corso' && !st.get(unita.id).previste.length);
+  const daFare = ordinate.filter(({ unita }) => st.get(unita.id).stato === 'da-fare');
+  return [...inCorso, ...daFare].slice(0, n);
 }
 export function avanzamento(as, sedute) {
   const st = statoUnita(as, sedute);
   const tutte = unitaInOrdine(as).filter(({ unita }) => !unita.facoltativa);
-  return { fatte: tutte.filter(({ unita }) => st.get(unita.id).stato === 'fatta').length, totale: tutte.length };
+  return {
+    fatte: tutte.filter(({ unita }) => st.get(unita.id).stato === 'fatta').length,
+    inCorso: tutte.filter(({ unita }) => st.get(unita.id).stato === 'in-corso').length,
+    totale: tutte.length,
+  };
 }
 export function percorsoConcluso(as, sedute, soggettoArchiviato = false) {
   const av = avanzamento(as, sedute);

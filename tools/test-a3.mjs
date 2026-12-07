@@ -96,7 +96,7 @@ const fintoJson = JSON.stringify({
         fascia: '14-16',
         ordineModuliIds: ['mod-1', 'mod-2', 'mod-3'],
         ordineUnitaIds: ['u-1-1', 'u-3-1', 'u-1-2'],
-        statoUnita: { 'u-1-1': 'completata', 'u-3-1': 'opzionale' },
+        statoUnita: { 'u-1-1': 'completata', 'u-3-1': 'opzionale', 'u-1-2': 'in_corso' },
       },
     ],
   },
@@ -105,14 +105,14 @@ const profili = leggiArchivioA3(fintoJson);
 ok(profili.length === 2, 'leggiArchivioA3 estrae i 2 profili anche dentro { state }');
 ok(!profili[0].usaSequenzaLibera && profili[0].ordineModuliIds[0] === 'mod-2', 'profilo 1 conserva ordine moduli senza sequenza libera');
 ok(profili[1].usaSequenzaLibera && profili[1].ordineUnitaIds[1] === 'u-3-1', 'profilo 2 rileva sequenza libera che spezza i moduli');
-ok(profili[1].giaFatte.join() === 'u-1-1' && profili[1].saltate.join() === 'u-3-1', 'stati completata/opzionale mappati in giaFatte/saltate');
+ok(profili[1].giaFatte.join() === 'u-1-1' && profili[1].inCorso.join() === 'u-1-2' && profili[1].saltate.join() === 'u-3-1', 'stati completata/in_corso/opzionale mappati in giaFatte/inCorso/saltate');
 
 const modello = creaModelloA3DaProfilo(profili[0]);
 ok(/^[a-z0-9]{2,40}$/.test(modello.id) && modello.catalogo === 'a3' && modello.fasciaEta === '11-13' && modello.moduli[0].id === 'mod-2', 'creaModelloA3DaProfilo genera modello leggero valido');
 
 const asImportata = applicaProfiloA3SuAssegnazione(null, profili[1], '2026-12-07');
 ok(asImportata.fasciaEta === '14-16' && unitaInOrdine(asImportata)[1].unita.id === 'u-3-1', 'applicaProfiloA3SuAssegnazione imposta sequenza libera e fascia');
-ok(statoUnita(asImportata, []).get('u-1-1').stato === 'fatta' && prossima(asImportata, []).unita.id === 'u-1-2', 'applicaProfiloA3SuAssegnazione imposta giaFatte/saltate e calcola prossima giusta');
+ok(statoUnita(asImportata, []).get('u-1-1').stato === 'fatta' && statoUnita(asImportata, []).get('u-1-2').stato === 'in-corso' && prossima(asImportata, []).unita.id === 'u-1-2', 'applicaProfiloA3SuAssegnazione imposta giaFatte/inCorso/saltate e calcola prossima giusta');
 
 console.log(`\n${n - f}/${n} superati`);
 process.exit(f ? 1 : 0);

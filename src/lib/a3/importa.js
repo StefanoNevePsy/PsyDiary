@@ -82,14 +82,16 @@ export function leggiArchivioA3(input) {
 
       const stato = g.statoUnita && typeof g.statoUnita === 'object' ? g.statoUnita : {};
       const giaFatte = [];
+      const inCorso = [];
       const saltate = [];
       for (const uid of ordineUnitaIds) {
         if (stato[uid] === 'completata') giaFatte.push(uid);
+        else if (stato[uid] === 'in_corso') inCorso.push(uid);
         else if (stato[uid] === 'opzionale') saltate.push(uid);
       }
       const fattaSet = new Set(giaFatte);
       const saltataSet = new Set(saltate);
-      const prossimaId = ordineUnitaIds.find((uid) => !fattaSet.has(uid) && !saltataSet.has(uid)) || null;
+      const prossimaId = inCorso[0] || ordineUnitaIds.find((uid) => !fattaSet.has(uid) && !saltataSet.has(uid)) || null;
 
       return {
         id: String(g.id || `a3-${idx + 1}`),
@@ -99,6 +101,7 @@ export function leggiArchivioA3(input) {
         ordineUnitaIds,
         usaSequenzaLibera,
         giaFatte,
+        inCorso,
         saltate,
         prossimaId,
       };
@@ -153,6 +156,7 @@ export function applicaProfiloA3SuAssegnazione(esistente, profilo, dal, { import
     base = {
       ...base,
       giaFatte: [...profilo.giaFatte],
+      inCorso: [...(profilo.inCorso || [])],
       saltate: [...profilo.saltate],
     };
   }

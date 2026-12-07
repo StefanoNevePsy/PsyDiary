@@ -5,7 +5,7 @@ import {
   prossima, prossimeN, avanzamento, anticipa, aggiornaDa, daAggiornare, pianoDi,
   daTesto, aTesto, sedutaFatta, adatto,
   inizializzaOrdineUnita, spostaUnitaLibera, ripristinaOrdineModuli, copiaOrdine,
-  spostaModuloAllaPosizione, spostaUnitaAllaPosizione, spostaUnitaNelModulo, alternaGiaFatta,
+  spostaModuloAllaPosizione, spostaUnitaAllaPosizione, spostaUnitaNelModulo, alternaGiaFatta, alternaInCorso,
   titoloUnitaPiano, rimuoviTestoUnita, percorsoConcluso,
 } from '../src/lib/programmi.js';
 import { CATALOGO_A3_META } from '../src/lib/a3/meta.js';
@@ -188,6 +188,22 @@ ok(nuovoProgramma().moduli.length === 1, 'programma nuovo con un modulo');
   const sedLegata = { id: 's2', tipo: 'gruppo', gruppoId: 'g1', data: '2026-12-08', ora: '15:00', programma: { assegnazione: asA3.id, unita: 'u-2-1' } };
   const az2 = azioneUnitaA3PerSeduta(sedLegata, { gruppo: () => grTest, sedute: [sedLegata] });
   ok(az2 && az2.legata && az2.unitaId === 'u-2-1' && az2.codice === 'Unità 2.1', 'azioneUnitaA3PerSeduta usa l\'unità legata');
+
+  // Stato "in-corso" su più unità contemporaneamente (manuale e da seduta)
+  let ic = { ...asA3, giaFatte: ['u-1-1'], saltate: ['u-2-1'] };
+  ic = alternaInCorso(ic, 'u-2-1');
+  ic = alternaInCorso(ic, 'u-3-1');
+  ok(ic.inCorso.length === 2 && !ic.saltate.includes('u-2-1'), 'alternaInCorso permette più unità in corso insieme e toglie da saltate');
+  ic = alternaInCorso(ic, 'u-1-1');
+  ok(!ic.giaFatte.includes('u-1-1') && ic.inCorso.includes('u-1-1'), 'alternaInCorso rimuove da giaFatte');
+  const sedIc = [{ id: 'sic1', data: '2026-12-01', ora: '15:00', tipo: 'gruppo', programma: { assegnazione: ic.id, unita: 'u-4-1', esito: 'in-corso' }, resoconto: 'Prima metà fatta' }];
+  const stIc = statoUnita(ic, sedIc);
+  ok(stIc.get('u-2-1').stato === 'in-corso' && stIc.get('u-3-1').stato === 'in-corso' && stIc.get('u-4-1').stato === 'in-corso', 'statoUnita riconosce sia inCorso manuale sia seduta con esito in-corso (anche con resoconto)');
+  ok(prossima(ic, sedIc).unita.id === 'u-1-1', 'prossima preferisce la prima unità in-corso');
+  ok(prossimeN(ic, sedIc, 4).map((x) => x.unita.id).join() === 'u-1-1,u-2-1,u-3-1,u-4-1', 'prossimeN propone tutte le unità in-corso prima delle da-fare');
+  ok(avanzamento(ic, sedIc).inCorso === 4 && avanzamento(ic, sedIc).fatte === 0, 'avanzamento conta le unità in corso');
+  ic = alternaInCorso(ic, 'u-2-1');
+  ok(!ic.inCorso.includes('u-2-1') && statoUnita(ic, sedIc).get('u-2-1').stato === 'da-fare', 'alternaInCorso disattiva lo stato in-corso');
 }
 console.log(`\n${n - f}/${n} superati`);
 process.exit(f ? 1 : 0);
