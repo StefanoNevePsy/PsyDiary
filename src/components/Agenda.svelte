@@ -9,8 +9,9 @@
   import { intervallo, disponi, ora as oraDi } from '../lib/agenda.js';
   import { apriCrea } from '../lib/ui.svelte.js';
   import Cerchio from './Cerchio.svelte';
+  import Icona from './Icona.svelte';
 
-  let { giorni, perGiorno, oggi, scelta = null, apri, segno, piano } = $props();
+  let { giorni, perGiorno, oggi, scelta = null, apri, segno, piano, a3Di = null } = $props();
 
   const K = 1.15;   // pixel per minuto: un'ora = 69px
   const tutte = $derived(giorni.flatMap((d) => perGiorno[d] || []));
@@ -51,20 +52,32 @@
         {@const s = v.s}
         {@const st = statoSeduta(s)}
         {@const alta = (v.fine - v.inizio) * K}
-        <a class="evento tipo-{s.tipo} stato-{st}" class:scelto={scelta === s.id} class:bassa={alta < 46}
-          style:top={(v.inizio - ore.da) * K + 'px'} style:height={Math.max(alta, 24) + 'px'}
-          style:left={`calc(${(100 * v.colonna) / v.colonne}% + 2px)`} style:width={`calc(${100 / v.colonne}% - 4px)`}
-          href={'#/seduta/' + encodeURIComponent(s.id)} onclick={(e) => apri(e, s)}
-          aria-current={scelta === s.id ? 'true' : undefined}
-          title={`${oraTesto(s.ora)}–${oraTesto(fineOra(s.ora, s.durata))} · ${titoloSeduta(s)} · ${TIPI[s.tipo].breve}`}>
-          <span class="riga-top">
-            <span class="quando">{oraTesto(s.ora)}<span class="fine">–{oraTesto(fineOra(s.ora, s.durata))}</span></span>
-            {#if segno(s)}<span class="segno-pill" class:da-scrivere={st === 'da-scrivere'}>{segno(s)}</span>{/if}
-          </span>
-          <span class="chi display">{titoloSeduta(s)}</span>
-          {#if alta >= 64}<span class="eti tipo">{#if s.serieId || serieDiSeduta(s)}↻ {/if}{TIPI[s.tipo].breve}</span>{/if}
-          {#if alta >= 100 && s.argomento}<span class="piano">{piano(s)}</span>{/if}
-        </a>
+        {@const a3 = a3Di && (d >= oggi || s.programma) && alta >= 58 ? a3Di(s) : null}
+        <div
+          class="evento-wrap"
+          style:top={(v.inizio - ore.da) * K + 'px'}
+          style:height={Math.max(alta, 24) + 'px'}
+          style:left={`calc(${(100 * v.colonna) / v.colonne}% + 2px)`}
+          style:width={`calc(${100 / v.colonne}% - 4px)`}
+        >
+          <a class="evento tipo-{s.tipo} stato-{st}" class:scelto={scelta === s.id} class:bassa={alta < 46} class:con-a3={!!a3}
+            href={'#/seduta/' + encodeURIComponent(s.id)} onclick={(e) => apri(e, s)}
+            aria-current={scelta === s.id ? 'true' : undefined}
+            title={`${oraTesto(s.ora)}–${oraTesto(fineOra(s.ora, s.durata))} · ${titoloSeduta(s)} · ${TIPI[s.tipo].breve}`}>
+            <span class="riga-top">
+              <span class="quando">{oraTesto(s.ora)}<span class="fine">–{oraTesto(fineOra(s.ora, s.durata))}</span></span>
+              {#if segno(s)}<span class="segno-pill" class:da-scrivere={st === 'da-scrivere'}>{segno(s)}</span>{/if}
+            </span>
+            <span class="chi display">{titoloSeduta(s)}</span>
+            {#if alta >= 64}<span class="eti tipo">{#if s.serieId || serieDiSeduta(s)}↻ {/if}{TIPI[s.tipo].breve}</span>{/if}
+            {#if alta >= 100 && s.argomento}<span class="piano">{piano(s)}</span>{/if}
+          </a>
+          {#if a3}
+            <a class="evento-a3" href={a3.href} title={'Apri in aula: ' + a3.titolo}>
+              <Icona nome="laboratorio" /> <span>In aula</span>
+            </a>
+          {/if}
+        </div>
       {/each}
       {#if d === oggi && minAdesso >= ore.da && minAdesso <= ore.a}
         <span class="adesso" style:top={(minAdesso - ore.da) * K + 'px'} aria-label={'Adesso, ' + oraDi(minAdesso)}></span>
@@ -94,15 +107,28 @@
     background-size: 100% var(--ora);
   }
   .colonna.passato { background-color: color-mix(in srgb, var(--carta-2) 50%, transparent); }
+  .evento-wrap { position: absolute; z-index: 1; min-width: 0; }
+  .evento-wrap:hover, .evento-wrap:focus-within { z-index: 2; }
   .evento {
-    position: absolute; z-index: 1; display: flex; flex-direction: column; gap: 2px; overflow: hidden; min-width: 0;
+    display: flex; flex-direction: column; gap: 2px; overflow: hidden; min-width: 0;
+    width: 100%; height: 100%;
     padding: 5px 8px; text-decoration: none; cursor: pointer;
     background: var(--carta-2); border: 1px solid var(--matita); border-left: 3px solid var(--inchiostro);
     border-radius: var(--r-piccolo) var(--r) var(--r) var(--r-piccolo);
     transition: box-shadow var(--d-breve) var(--e-uscita), transform var(--d-breve) var(--e-uscita);
   }
-  .evento:hover, .evento:focus-visible { z-index: 2; box-shadow: var(--ombra); transform: translateY(-1px); }
-  .evento.scelto { background: var(--carta); border-color: var(--spot); box-shadow: var(--ombra); z-index: 2; }
+  .evento.con-a3 { padding-bottom: 26px; }
+  .evento-wrap:hover .evento, .evento:focus-visible { box-shadow: var(--ombra); transform: translateY(-1px); }
+  .evento.scelto { background: var(--carta); border-color: var(--spot); box-shadow: var(--ombra); }
+  .evento-a3 {
+    position: absolute; right: 6px; bottom: 5px; z-index: 3;
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 2px 8px; border-radius: 999px;
+    background: var(--spot-tenue); border: 1px solid color-mix(in oklch, var(--spot) 45%, transparent);
+    color: var(--spot-testo); font-size: 10.5px; font-weight: 700; text-decoration: none; line-height: 1.3;
+  }
+  .evento-a3:hover { background: var(--spot); color: oklch(0.99 0.005 82); }
+  .evento-a3 :global(.ico) { width: 11px; height: 11px; }
   .tipo-individuale { border-left-style: dashed; }
   .tipo-genitori { border-left: 3px double var(--inchiostro); }
   .tipo-conoscenza { border-left-style: dotted; }

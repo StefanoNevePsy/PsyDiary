@@ -84,8 +84,10 @@
             {:else}
               <span class="img"><Immagine id={m.immagine} forma="tondo" seme={m.id} iniziale={(m.nome || '?')[0]} piccola tinta={i % 2 ? 'spot' : 'inchiostro'} /></span>
             {/if}
-            <span class="mn">{m.nome || 'Modulo'}</span>
-            <span class="sotto conta">{fatte}/{tot}</span>
+            <div class="m-testo">
+              <span class="mn">{m.nome || 'Modulo'}</span>
+              <span class="sotto conta">{fatte}/{tot}</span>
+            </div>
           </li>
         {/each}
       </ol>
@@ -227,13 +229,22 @@
   .nome:hover { text-decoration: underline; text-decoration-color: var(--spot); }
   .barra { width: 100%; height: 5px; border-radius: 3px; background: var(--carta-3); overflow: hidden; }
   .barra span { display: block; height: 100%; background: var(--spot); border-radius: 3px; }
-  .moduli-mini { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s-3); }
-  .moduli-mini li { display: grid; justify-items: center; gap: 2px; width: 70px; opacity: 0.75; }
-  .moduli-mini li.corrente { opacity: 1; }
+  .moduli-mini { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; width: 100%; }
+  .moduli-mini li {
+    display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px;
+    padding: 6px 8px; min-width: 0; opacity: 0.85;
+    border-radius: var(--r); background: var(--carta); border: 1px solid var(--matita); border-left: 3px solid var(--mod-col, var(--matita-forte));
+  }
+  .moduli-mini li.corrente { opacity: 1; border-color: color-mix(in oklch, var(--spot) 55%, var(--matita)); }
   .moduli-mini li.corrente .mn { color: var(--spot-testo); }
-  .moduli-mini li.concluso { opacity: 0.5; }
-  .moduli-mini .img { width: 46px; height: 46px; }
-  .mn { font-size: 11px; font-weight: 600; text-align: center; line-height: 1.15; }
+  .moduli-mini li.concluso { opacity: 0.55; }
+  .moduli-mini .img { width: 38px; height: 38px; flex: none; }
+  .m-testo { display: grid; gap: 1px; min-width: 0; }
+  .mn {
+    font-size: 11px; font-weight: 600; text-align: left; line-height: 1.2;
+    overflow-wrap: anywhere; hyphens: auto;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
   .conta { font-size: 10.5px; font-variant-numeric: tabular-nums; }
   .prossima { margin: 0; font-size: var(--t-sm); }
   .nuova { margin: 0; font-size: var(--t-sm); display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }

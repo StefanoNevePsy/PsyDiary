@@ -5,9 +5,9 @@
   // Una seduta collegata è "fatta" quando ha il resoconto, ma si può segnare
   // come non fatta (resta da fare per la prossima).
   import { dati, gruppo, ragazzo, salva, puoGestire } from '../lib/dati.svelte.js';
-  import { prossima, statoUnita, trova, pianoDi, unitaInOrdine, sedutaFatta } from '../lib/programmi.js';
+  import { prossima, statoUnita, trova, titoloUnitaPiano, unitaInOrdine, sedutaFatta } from '../lib/programmi.js';
   import { eCatalogoA3 } from '../lib/a3/meta.js';
-  import { trovaUnitaA3 } from '../lib/a3/loader.js';
+  import { hrefUnitaA3 } from '../lib/a3/link.js';
   import Immagine from './Immagine.svelte';
   import Icona from './Icona.svelte';
   import MiniaturaModuloA3 from './a3/MiniaturaModuloA3.svelte';
@@ -22,13 +22,19 @@
   const trovata = $derived(legata ? trova(legata, s.programma.unita) : null);
   const fatta = $derived(sedutaFatta(s));
   const passata = $derived(!!(s.resoconto && s.resoconto.trim()));
+  const candidatiCorrenti = $derived.by(() => {
+    if (!legata || !trovata || !s.programma?.unita) return [];
+    const titolo = titoloUnitaPiano(legata, s.programma.unita);
+    const modTit = `### ${trovata.modulo?.nome ? trovata.modulo.nome + ' · ' : ''}${trovata.unita.titolo || ''}`;
+    return [...new Set([titolo, trovata.unita.titolo, modTit].filter(Boolean))];
+  });
 
-  async function usa(a, uid) {
-    let unitaA3 = null;
-    if (eCatalogoA3(a) && !trova(a, uid)?.libera) {
-      try { unitaA3 = (await trovaUnitaA3(uid))?.unita || null; } catch (_e) { unitaA3 = null; }
-    }
-    collega({ assegnazione: a.id, unita: uid, ...(trova(a, uid)?.libera ? { libera: true } : {}) }, pianoDi(a, uid, unitaA3));
+  function usa(a, uid) {
+    collega(
+      { assegnazione: a.id, unita: uid, ...(trova(a, uid)?.libera ? { libera: true } : {}) },
+      titoloUnitaPiano(a, uid),
+      candidatiCorrenti
+    );
     scelta = null;
   }
   async function salta(a, uid) {
@@ -63,10 +69,10 @@
     </div>
     <div class="bottoni">
       {#if eCatalogoA3(legata) && !trovata.libera}
-        <a class="btn piccolo spot" href={'#/programma/' + encodeURIComponent(legata.programmaId) + '?unita=' + encodeURIComponent(s.programma.unita) + '&seduta=' + encodeURIComponent(s.id) + (s.gruppoId ? '&gruppo=' + encodeURIComponent(s.gruppoId) : '') + '&fase=aula'}><Icona nome="laboratorio" /> Apri in aula / Materiali A3</a>
+        <a class="btn piccolo spot" href={hrefUnitaA3({ programmaId: legata.programmaId, unitaId: s.programma.unita, sedutaId: s.id, gruppoId: s.gruppoId || '', fase: 'aula' })}><Icona nome="laboratorio" /> Apri in aula / Materiali A3</a>
       {/if}
       <button type="button" class="btn nudo piccolo" onclick={() => (scelta = scelta ? null : legata.id)}>Cambia</button>
-      <button type="button" class="btn nudo piccolo" onclick={scollega} title="Questa seduta non fa parte del programma">Togli</button>
+      <button type="button" class="btn nudo piccolo" onclick={() => scollega(candidatiCorrenti)} title="Annulla il collegamento e rimuove il titolo dall'argomento">Annulla</button>
     </div>
   </aside>
 {:else if !s.programma}
@@ -86,6 +92,9 @@
         {:else}<p class="sotto">Tutte le unità sono fatte. Puoi scegliere un'attività libera.</p>{/if}
       </div>
       <div class="bottoni">
+        {#if eCatalogoA3(a) && pr}
+          <a class="btn piccolo spot" href={hrefUnitaA3({ programmaId: a.programmaId, unitaId: pr.unita.id, sedutaId: s.id, gruppoId: s.gruppoId || '', fase: 'aula' })}><Icona nome="laboratorio" /> Apri in aula</a>
+        {/if}
         {#if pr}<button type="button" class="btn piccolo pieno" onclick={() => usa(a, pr.unita.id)}><Icona nome="freccia" /> Usa</button>{/if}
         <button type="button" class="btn nudo piccolo" onclick={() => (scelta = scelta === a.id ? null : a.id)}>Un'altra…</button>
         {#if pr && puoGestire()}<button type="button" class="btn nudo piccolo" onclick={() => salta(a, pr.unita.id)} title="Non la faremo: si passa alla successiva">Salta</button>{/if}

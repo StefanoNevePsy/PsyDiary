@@ -18,6 +18,7 @@
   import DalProgramma from './DalProgramma.svelte';
   import { serieDiSeduta, eccezioneSerie, spostaSeduta, spostaSerieDa } from '../lib/dati.svelte.js';
   import { descrivi } from '../lib/serie.js';
+  import { rimuoviTestoUnita } from '../lib/programmi.js';
 
   let { s: iniziale, alCambioId = () => {}, pagina = false, chiudi = null, prec = null, succ = null, apriAltra = null } = $props();
 
@@ -158,14 +159,18 @@
   }
   // per ricreare l'editor quando il piano cambia da un pulsante
   let editorArgomento = $state(0);
-  // programmi: collegare un'unità porta le sue attività nel piano
-  function collegaUnita(prog, testo) {
-    let a = s.argomento || '';
-    if (testo && !a.includes(testo.split('\n')[0])) a = (a.trim() ? a.replace(/\s+$/, '') + '\n\n' : '') + testo;
+  // programmi: collegare un'unità porta solo il suo titolo sintetico nel piano
+  function collegaUnita(prog, testo, precedenti = []) {
+    let a = precedenti.length ? rimuoviTestoUnita(s.argomento || '', precedenti) : (s.argomento || '');
+    if (testo && !a.includes(testo)) a = a.trim() ? a.replace(/\s+$/, '') + '\n\n' + testo : testo;
     modifica({ programma: prog, argomento: a });
     editorArgomento++;
   }
-  const scollegaUnita = () => modifica({ programma: null });
+  function scollegaUnita(candidati = []) {
+    const a = candidati.length ? rimuoviTestoUnita(s.argomento || '', candidati) : (s.argomento || '');
+    modifica({ programma: null, argomento: a });
+    editorArgomento++;
+  }
   const esitoUnita = (e) => modifica({ programma: { ...s.programma, esito: e || undefined } });
   const dataTitolo = $derived(lunga(s.data));
 </script>

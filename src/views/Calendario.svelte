@@ -4,7 +4,8 @@
   // Su schermi larghi il foglio della seduta si apre accanto.
   import { onMount } from 'svelte';
   import { rotta, vai } from '../lib/rotta.svelte.js';
-  import { sedutePeriodo, titoloSeduta, statoSeduta, TIPI, partecipantiSeduta, presente } from '../lib/dati.svelte.js';
+  import { sedutePeriodo, titoloSeduta, statoSeduta, TIPI, partecipantiSeduta, presente, dati } from '../lib/dati.svelte.js';
+  import { azioneUnitaA3PerSeduta } from '../lib/a3/link.js';
   import {
     oggi, piu, lunedi, primoDelMese, meseDopo, numeroSettimana, numeroGiorno, nomeGiornoBreve, nomeGiorno, nomeMese, anno, breve, giornoSettimana, fineOra, daIso,
   } from '../lib/date.js';
@@ -106,6 +107,7 @@
     return f.length ? f.slice(0, 2).join(' · ') + (f.length > 2 ? ' …' : '') : anteprima(s.argomento, 90);
   };
   const assenti = (s) => s.tipo === 'gruppo' ? partecipantiSeduta(s).filter((r) => !presente(s, r)).length : 0;
+  const a3Di = (s) => azioneUnitaA3PerSeduta(s, { gruppo: gruppoDi, ragazzo: ragazzoDi, sedute: dati.sedute });
 </script>
 
 <section class="cal">
@@ -138,11 +140,18 @@
   {#if prossimaOggi || daScrivere.length}
     <div class="striscia-rapida no-stampa">
       {#if prossimaOggi}
+        {@const a3Oggi = a3Di(prossimaOggi)}
         <button type="button" class="rapida-voce" onclick={() => apriDiretta(prossimaOggi)}>
           <span class="pallino" aria-hidden="true"></span>
           <span>Oggi: <strong>{titoloSeduta(prossimaOggi)}</strong> ({oraTesto(prossimaOggi.ora)})</span>
           <Icona nome="freccia" />
         </button>
+        {#if a3Oggi}
+          <a class="rapida-a3" href={a3Oggi.href} title={'Apri in aula: ' + a3Oggi.titolo}>
+            <Icona nome="laboratorio" />
+            <span>Apri in aula{a3Oggi.codice ? ' · ' + a3Oggi.codice : ''}</span>
+          </a>
+        {/if}
       {/if}
       {#if prossimaOggi && daScrivere.length}
         <span class="sep" aria-hidden="true">·</span>
@@ -159,7 +168,7 @@
   {#if vista === 'settimana'}
     <div class="corpo">
       {#if agenda}
-        <Agenda giorni={visibili} {perGiorno} oggi={O} scelta={largo ? sel : null} {apri} {segno} {piano} />
+        <Agenda giorni={visibili} {perGiorno} oggi={O} scelta={largo ? sel : null} {apri} {segno} {piano} {a3Di} />
       {:else}
       <ol class="giorni">
         {#each visibili as d (d)}
@@ -172,18 +181,27 @@
               {#each perGiorno[d] as s, i (s.id)}
                 {@const st = statoSeduta(s)}
                 {@const sp = i ? spazi(perGiorno[d])[i - 1] : null}
+                {@const a3 = (d >= O || s.programma) ? a3Di(s) : null}
                 {#if sp && sp.minuti !== 0}<span class="spazio" class:sovrapposte={sp.minuti < 0}>{sp.minuti > 0 ? durataLeggibile(sp.minuti) + ' liberi' : 'si sovrappone di ' + durataLeggibile(sp.minuti)}</span>{/if}
-                <a class="biglietto tipo-{s.tipo} stato-{st}" class:scelto={largo && sel === s.id}
-                  href={'#/seduta/' + encodeURIComponent(s.id)} onclick={(e) => apri(e, s)} aria-current={largo && sel === s.id ? 'true' : undefined}>
-                  <span class="ora">{oraTesto(s.ora)}<span class="fine">–{oraTesto(fineOra(s.ora, s.durata))}</span></span>
-                  <span class="tit">
-                    <span class="nome display">{titoloSeduta(s)}</span>
-                    <span class="eti tipo">{#if s.serieId || serieDiSeduta(s)}<span class="giro-mini" title="Appuntamento fisso">↻ </span>{/if}{TIPI[s.tipo].breve}{assenti(s) ? ` · ${assenti(s)} assent${assenti(s) > 1 ? 'i' : 'e'}` : ''}</span>
-                  </span>
-                  {#if s.argomento}<span class="piano">{piano(s)}</span>{:else if st === 'futura'}<span class="piano vuoto">nessuna preparazione ancora</span>{/if}
-                  {#if segno(s)}<span class="mano segno">{segno(s)}</span>{/if}
-                  {#if miniatura(s)}<span class="mini"><Immagine id={miniatura(s)} forma={s.tipo === 'gruppo' ? 'foglio' : 'tondo'} seme={s.gruppoId || s.ragazzoId} piccola colori={false} /></span>{/if}
-                </a>
+                <div class="biglietto-wrap" class:con-a3={!!a3}>
+                  <a class="biglietto tipo-{s.tipo} stato-{st}" class:scelto={largo && sel === s.id}
+                    href={'#/seduta/' + encodeURIComponent(s.id)} onclick={(e) => apri(e, s)} aria-current={largo && sel === s.id ? 'true' : undefined}>
+                    <span class="ora">{oraTesto(s.ora)}<span class="fine">–{oraTesto(fineOra(s.ora, s.durata))}</span></span>
+                    <span class="tit">
+                      <span class="nome display">{titoloSeduta(s)}</span>
+                      <span class="eti tipo">{#if s.serieId || serieDiSeduta(s)}<span class="giro-mini" title="Appuntamento fisso">↻ </span>{/if}{TIPI[s.tipo].breve}{assenti(s) ? ` · ${assenti(s)} assent${assenti(s) > 1 ? 'i' : 'e'}` : ''}</span>
+                    </span>
+                    {#if s.argomento}<span class="piano">{piano(s)}</span>{:else if st === 'futura'}<span class="piano vuoto">nessuna preparazione ancora</span>{/if}
+                    {#if segno(s)}<span class="mano segno">{segno(s)}</span>{/if}
+                    {#if miniatura(s)}<span class="mini"><Immagine id={miniatura(s)} forma={s.tipo === 'gruppo' ? 'foglio' : 'tondo'} seme={s.gruppoId || s.ragazzoId} piccola colori={false} /></span>{/if}
+                  </a>
+                  {#if a3}
+                    <a class="biglietto-a3" href={a3.href} title={'Apri in aula: ' + a3.titolo}>
+                      <Icona nome="laboratorio" />
+                      <span>Apri in aula{a3.codice ? ' · ' + a3.codice : ''}</span>
+                    </a>
+                  {/if}
+                </div>
               {:else}
                 <span class="niente">—</span>
               {/each}
@@ -253,6 +271,14 @@
   .rapida-voce.da-scrivere { color: var(--spot-testo); }
   .rapida-voce :global(.ico) { width: 14px; height: 14px; opacity: 0.75; }
   .pallino { width: 8px; height: 8px; border-radius: 50%; background: var(--spot); flex: none; }
+  .rapida-a3 {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 10px; border-radius: 999px;
+    background: var(--spot-tenue); border: 1px solid color-mix(in oklch, var(--spot) 45%, transparent);
+    color: var(--spot-testo); font-size: var(--t-xs); font-weight: 700; text-decoration: none;
+  }
+  .rapida-a3:hover { background: var(--spot); color: oklch(0.99 0.005 82); }
+  .rapida-a3 :global(.ico) { width: 13px; height: 13px; }
   .sep { color: var(--matita-forte); }
 
   .spazio { align-self: center; font-size: 11.5px; font-style: italic; color: var(--inchiostro-3); white-space: nowrap; }
@@ -285,12 +311,23 @@
   .oggi .eti { color: var(--spot-testo); }
 
   .biglietti { display: flex; flex-wrap: wrap; gap: var(--s-3); align-items: stretch; min-height: 44px; }
+  .biglietto-wrap { position: relative; display: flex; width: min(100%, 330px); }
   .biglietto {
     position: relative; display: grid; grid-template-columns: auto 1fr; gap: 2px var(--s-3); align-content: start;
-    width: min(100%, 330px); padding: 10px 14px 12px; text-decoration: none;
+    width: 100%; padding: 10px 14px 12px; text-decoration: none;
     background: var(--carta-2); border: 1px solid var(--matita); border-left: 3px solid var(--inchiostro); border-radius: var(--r-piccolo) var(--r-grande) var(--r-grande) var(--r-piccolo);
     transition: transform var(--d-breve) var(--e-uscita), box-shadow var(--d-breve) var(--e-uscita);
   }
+  .biglietto-wrap.con-a3 .biglietto { padding-bottom: 36px; }
+  .biglietto-a3 {
+    position: absolute; right: 10px; bottom: 8px; z-index: 2;
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 10px; border-radius: 999px;
+    background: var(--spot-tenue); border: 1px solid color-mix(in oklch, var(--spot) 45%, transparent);
+    color: var(--spot-testo); font-size: 11.5px; font-weight: 700; text-decoration: none;
+  }
+  .biglietto-a3:hover { background: var(--spot); color: oklch(0.99 0.005 82); }
+  .biglietto-a3 :global(.ico) { width: 13px; height: 13px; }
   .biglietto:hover { transform: translateY(-1px); box-shadow: var(--ombra); }
   .tipo-individuale { border-left-style: dashed; }
   .tipo-genitori { border-left: 3px double var(--inchiostro); }
@@ -344,7 +381,7 @@
     .data { display: flex; align-items: baseline; gap: var(--s-2); }
     .num { font-size: 30px; }
     .num :global(.cerchio) { left: -12px; top: -10px; width: 58px; height: 50px; }
-    .biglietto { width: 100%; }
+    .biglietto-wrap { width: 100%; }
     .aggiungi { position: absolute; right: 0; top: var(--s-2); width: 34px; height: 34px; opacity: 0.8; }
     .cella { min-height: 64px; padding: 4px; }
     .riga { font-size: 0; padding: 0; height: 5px; border-left: 0; background: var(--inchiostro); }

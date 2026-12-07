@@ -27,6 +27,7 @@
   import Alunni from '../components/Alunni.svelte';
   import Assegnazioni from '../components/Assegnazioni.svelte';
   import { prossimeN } from '../lib/programmi.js';
+  import { azioneUnitaA3PerSeduta } from '../lib/a3/link.js';
   import Allegati from '../components/Allegati.svelte';
   import { conteggio, genogrammaDiClasse } from '../lib/classe.js';
   import { conGenogramma } from '../lib/allega-geno.svelte.js';
@@ -174,17 +175,25 @@
           {#if prossime.length}
             <section class="prossime no-stampa" aria-label="Prossime sedute">
               {#each prossime as s (s.id)}
-                <a class="prossima" href={'#/seduta/' + encodeURIComponent(s.id)}>
-                  <span class="eti">{relativa(s.data)} · {oraTesto(s.ora)}</span>
-                  <span class="display quando">{lunga(s.data)}</span>
-                  {#if s.argomento}
-                    <span class="piano">{daFare(s.argomento).length ? daFare(s.argomento).slice(0, 3).join(' · ') : anteprima(s.argomento, 80)}</span>
-                  {:else if proposte[s.id]}
-                    <span class="piano proposta"><span class="eti">dal programma</span> {proposte[s.id].unita.titolo}</span>
-                  {:else}
-                    <span class="mano vuoto">cosa facciamo?</span>
+                {@const a3 = azioneUnitaA3PerSeduta(s, { gruppo, ragazzo, sedute: dati.sedute })}
+                <div class="prossima-wrap">
+                  <a class="prossima" href={'#/seduta/' + encodeURIComponent(s.id)}>
+                    <span class="eti">{relativa(s.data)} · {oraTesto(s.ora)}</span>
+                    <span class="display quando">{lunga(s.data)}</span>
+                    {#if s.argomento}
+                      <span class="piano">{daFare(s.argomento).length ? daFare(s.argomento).slice(0, 3).join(' · ') : anteprima(s.argomento, 80)}</span>
+                    {:else if proposte[s.id]}
+                      <span class="piano proposta"><span class="eti">dal programma</span> {proposte[s.id].unita.titolo}</span>
+                    {:else}
+                      <span class="mano vuoto">cosa facciamo?</span>
+                    {/if}
+                  </a>
+                  {#if a3}
+                    <a class="prossima-a3" href={a3.href} title={'Apri in aula: ' + a3.titolo}>
+                      <Icona nome="laboratorio" /> Apri in aula{a3.codice ? ' · ' + a3.codice : ''}
+                    </a>
                   {/if}
-                </a>
+                </div>
               {/each}
             </section>
           {/if}
@@ -288,9 +297,18 @@
   .corpo { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--s-7); align-items: start; }
   .principale { display: grid; gap: var(--s-5); min-width: 0; }
   .prossime { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-3); }
-  .prossima { border-radius: var(--r-grande); display: grid; gap: 2px; align-content: start; padding: var(--s-3) var(--s-4); border: 1px dashed var(--matita-forte); text-decoration: none; }
-  .prossima:first-child { border: 1px solid var(--inchiostro); background: var(--carta-2); }
+  .prossima-wrap { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .prossima { flex: 1; border-radius: var(--r-grande); display: grid; gap: 2px; align-content: start; padding: var(--s-3) var(--s-4); border: 1px dashed var(--matita-forte); text-decoration: none; }
+  .prossima-wrap:first-child .prossima { border: 1px solid var(--inchiostro); background: var(--carta-2); }
   .prossima:hover { border-color: var(--spot); }
+  .prossima-a3 {
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    padding: 5px 10px; border-radius: var(--r);
+    background: var(--spot-tenue); border: 1px solid color-mix(in oklch, var(--spot) 45%, transparent);
+    color: var(--spot-testo); font-size: var(--t-xs); font-weight: 700; text-decoration: none;
+  }
+  .prossima-a3:hover { background: var(--spot); color: oklch(0.99 0.005 82); }
+  .prossima-a3 :global(.ico) { width: 13px; height: 13px; }
   .quando { font-size: 18px; }
   .piano { font-size: var(--t-sm); color: var(--inchiostro-2); }
   .vuoto { font-size: 19px; }
@@ -333,7 +351,7 @@
     .gruppo { padding: var(--s-3) var(--s-4) var(--s-7); }
     h1 { font-size: 40px; }
     .prossime { grid-template-columns: 1fr; }
-    .prossima:not(:first-child) { display: none; }
+    .prossima-wrap:not(:first-child) { display: none; }
     .griglia, .griglia.tre { grid-template-columns: 1fr; }
   }
   .invito { display: flex; align-items: center; gap: var(--s-3); width: 100%; min-height: 56px; margin: 0 0 var(--s-4); padding: var(--s-3) var(--s-4); border: 1.5px dashed var(--matita-forte); border-radius: var(--r-grande); background: var(--carta-2); color: var(--inchiostro-2); font: inherit; font-size: var(--t-nota); text-align: left; cursor: text; }

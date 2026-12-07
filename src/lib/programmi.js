@@ -259,6 +259,10 @@ export function avanzamento(as, sedute) {
   const tutte = unitaInOrdine(as).filter(({ unita }) => !unita.facoltativa);
   return { fatte: tutte.filter(({ unita }) => st.get(unita.id).stato === 'fatta').length, totale: tutte.length };
 }
+export function percorsoConcluso(as, sedute, soggettoArchiviato = false) {
+  const av = avanzamento(as, sedute);
+  return Boolean(as?.chiusa || soggettoArchiviato || (av.totale > 0 && av.fatte >= av.totale));
+}
 export function trova(as, uid) {
   for (const m of as.moduli || []) for (const u of m.unita || []) if (u.id === uid) return { modulo: m, unita: u };
   const l = (as.libere || []).find((x) => x.id === uid);
@@ -326,6 +330,40 @@ export function aggiornaDa(as, p) {
   return aggiornata;
 }
 export const daAggiornare = (as, p) => !!p && !!p.modificato && p.modificato !== as.versione;
+
+/** Titolo sintetico (una sola riga) da mettere nell'argomento della seduta quando si clicca "Usa". */
+export function titoloUnitaPiano(as, uid) {
+  const t = trova(as, uid);
+  if (!t) return '';
+  const { unita } = t;
+  if (!t.libera && unita.codice) return `${unita.codice} · ${unita.titolo || 'Attività'}`;
+  return unita.titolo || 'Attività';
+}
+
+/**
+ * Rimuove dall'argomento le righe che corrispondono ai titoli inseriti da "Usa"
+ * (o vecchi titoli `### ...`), preservando eventuali note libere dell'operatore.
+ */
+export function rimuoviTestoUnita(argomento, candidati) {
+  const base = String(argomento || '');
+  if (!base.trim()) return '';
+  const lista = (Array.isArray(candidati) ? candidati : [candidati])
+    .map((x) => String(x || '').trim())
+    .filter(Boolean);
+  if (!lista.length) return base;
+  const setEsatti = new Set(lista);
+  const righeFiltrate = base
+    .split(/\r?\n/)
+    .filter((riga) => {
+      const t = riga.trim();
+      if (!t) return true;
+      if (setEsatti.has(t)) return false;
+      const senzaPrefisso = t.replace(/^###\s+/, '').trim();
+      if (t.startsWith('### ') && setEsatti.has(senzaPrefisso)) return false;
+      return true;
+    });
+  return righeFiltrate.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
 
 /** Il testo da mettere nel piano della seduta per un'unità (o attività libera). */
 export function pianoDi(as, uid, unitaA3 = null) {

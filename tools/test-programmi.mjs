@@ -6,9 +6,11 @@ import {
   daTesto, aTesto, sedutaFatta, adatto,
   inizializzaOrdineUnita, spostaUnitaLibera, ripristinaOrdineModuli, copiaOrdine,
   spostaModuloAllaPosizione, spostaUnitaAllaPosizione, spostaUnitaNelModulo, alternaGiaFatta,
+  titoloUnitaPiano, rimuoviTestoUnita, percorsoConcluso,
 } from '../src/lib/programmi.js';
 import { CATALOGO_A3_META } from '../src/lib/a3/meta.js';
 import { trovaUnitaA3 } from '../src/lib/a3/loader.js';
+import { hrefUnitaA3, azioneUnitaA3PerSeduta } from '../src/lib/a3/link.js';
 let n = 0, f = 0;
 const ok = (c, m) => { n++; if (!c) { f++; console.log('NO  ' + m); } else console.log('ok  ' + m); };
 
@@ -158,6 +160,34 @@ ok(nuovoProgramma().moduli.length === 1, 'programma nuovo con un modulo');
   const modConFascia = { ...CATALOGO_A3_META, id: 'pmod1113', fasciaEta: '11-13', ordineUnita: ['u-2-1', 'u-1-1'] };
   const asFascia = assegna(modConFascia, '2026-12-07');
   ok(asFascia.fasciaEta === '11-13' && asFascia.ordineUnita[0] === 'u-2-1', 'assegna conserva fasciaEta e ordineUnita dal modello');
+
+  // titoloUnitaPiano, rimuoviTestoUnita e percorsoConcluso
+  const titA3 = titoloUnitaPiano(asA3, 'u-1-1');
+  ok(titA3 === 'Unità 1.1 · Caratteristiche personali, interessi, valori e patto di sicurezza' && !titA3.includes('\n'), 'titoloUnitaPiano restituisce solo una riga sintetica');
+  const titCustom = titoloUnitaPiano(as, U[0].unita.id);
+  ok(titCustom === 'Il problema in tre parole', 'titoloUnitaPiano per programma standard');
+
+  const argConNote = `Portare pennarelli\n\n${titA3}`;
+  ok(rimuoviTestoUnita(argConNote, [titA3]) === 'Portare pennarelli', 'rimuoviTestoUnita rimuove il titolo unità preservando le note operatore');
+  ok(rimuoviTestoUnita(`### Autoconsapevolezza · ${asA3.moduli[0].unita[0].titolo}\nAltra nota`, [`### Autoconsapevolezza · ${asA3.moduli[0].unita[0].titolo}`]) === 'Altra nota', 'rimuoviTestoUnita rimuove anche vecchio header ###');
+  ok(rimuoviTestoUnita(titA3, [titA3]) === '', 'rimuoviTestoUnita svuota se c\'era solo il titolo');
+
+  ok(!percorsoConcluso(asA3, [], false), 'percorsoConcluso false su assegnazione nuova');
+  ok(percorsoConcluso({ ...asA3, chiusa: true }, [], false), 'percorsoConcluso true se chiusa');
+  ok(percorsoConcluso(asA3, [], true), 'percorsoConcluso true se soggetto archiviato');
+  const tutteGiaFatte = { ...asA3, giaFatte: unitaInOrdine(asA3).map((x) => x.unita.id) };
+  ok(percorsoConcluso(tutteGiaFatte, [], false), 'percorsoConcluso true se tutte le unità sono completate');
+
+  // Helper link A3
+  const href = hrefUnitaA3({ programmaId: 'pa3tice01', unitaId: 'u-1-1', sedutaId: 's1', gruppoId: 'g1', fase: 'aula' });
+  ok(href === '#/programma/pa3tice01?unita=u-1-1&seduta=s1&gruppo=g1&fase=aula', 'hrefUnitaA3 costruisce hash corretto');
+  const grTest = { id: 'g1', programmi: [asA3] };
+  const sedNonLegata = { id: 's1', tipo: 'gruppo', gruppoId: 'g1', data: '2026-12-08', ora: '15:00' };
+  const az1 = azioneUnitaA3PerSeduta(sedNonLegata, { gruppo: () => grTest, sedute: [sedNonLegata] });
+  ok(az1 && !az1.legata && az1.unitaId === 'u-1-1' && az1.codice === 'Unità 1.1', 'azioneUnitaA3PerSeduta propone la prossima unità per seduta non legata');
+  const sedLegata = { id: 's2', tipo: 'gruppo', gruppoId: 'g1', data: '2026-12-08', ora: '15:00', programma: { assegnazione: asA3.id, unita: 'u-2-1' } };
+  const az2 = azioneUnitaA3PerSeduta(sedLegata, { gruppo: () => grTest, sedute: [sedLegata] });
+  ok(az2 && az2.legata && az2.unitaId === 'u-2-1' && az2.codice === 'Unità 2.1', 'azioneUnitaA3PerSeduta usa l\'unità legata');
 }
 console.log(`\n${n - f}/${n} superati`);
 process.exit(f ? 1 : 0);
