@@ -3,8 +3,9 @@
   // unità in ordine, menù di attività libere. Le modifiche non toccano i
   // gruppi a cui è già assegnato: lì compare "c'è una versione nuova".
   import { dati, programma, puoGestire, salva, elimina, nomeCompleto } from '../lib/dati.svelte.js';
-  import { vai } from '../lib/rotta.svelte.js';
+  import { vai, rotta } from '../lib/rotta.svelte.js';
   import { DESTINATARI, nuovoModulo, nuovaUnita, nuovaLibera, sposta, daTesto, aTesto } from '../lib/programmi.js';
+  import { eCatalogoA3 } from '../lib/a3/meta.js';
   import { scegliImmagine, togliImmagine } from '../lib/immagini.js';
   import { copiaPrompt } from '../lib/prompt-programma.js';
   import Immagine from '../components/Immagine.svelte';
@@ -80,7 +81,13 @@
   const totale = $derived((p?.moduli || []).reduce((n, m) => n + (m.unita || []).length, 0));
 </script>
 
-{#if p}
+{#if eCatalogoA3(p)}
+  {#await import('../components/a3/VistaProgrammaA3.svelte')}
+    <div class="carico" aria-busy="true"><span class="mano">apro il Protocollo A3…</span></div>
+  {:then mod}
+    <mod.default programma={p} query={rotta.query} />
+  {/await}
+{:else if p}
   <div class="programma">
     <header class="testa">
       <a class="torna no-stampa" href="#/programmi"><Icona nome="sinistra" /> Programmi</a>

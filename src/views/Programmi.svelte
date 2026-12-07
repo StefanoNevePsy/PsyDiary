@@ -5,13 +5,16 @@
   import { vai } from '../lib/rotta.svelte.js';
   import { T } from '../lib/parole.svelte.js';
   import { nuovoProgramma, daTesto, DESTINATARI } from '../lib/programmi.js';
+  import { CATALOGO_A3_META, ID_A3, eCatalogoA3 } from '../lib/a3/meta.js';
   import { copiaPrompt } from '../lib/prompt-programma.js';
   import Immagine from '../components/Immagine.svelte';
   import Icona from '../components/Icona.svelte';
+  import MiniaturaModuloA3 from '../components/a3/MiniaturaModuloA3.svelte';
 
   const elenco = $derived(programmiVisibili());
   const inCorso = (pid) => [...dati.gruppi, ...dati.ragazzi].filter((o) => (o.programmi || []).some((a) => a.programmaId === pid && !a.chiusa)).length;
   const riservato = (p) => { const a = accessoProgramma(p.id); return !a.tutti && !a.daPrima; };
+  let importaA3Aperto = $state(false);
 
   async function nuovo() {
     const p = await salva('programmi', nuovoProgramma({ nome: 'Nuovo programma' }));
@@ -31,10 +34,11 @@
 
 <section class="programmi">
   <header class="testa">
-    <div><p class="eti">{elenco.length} nella biblioteca</p><h1 class="display">Percorsi e materiali</h1></div>
+    <div><p class="eti">{elenco.length + 1} nella biblioteca</p><h1 class="display">Percorsi e materiali</h1></div>
     {#if puoGestire()}
       <div class="comandi">
         <button class="btn nudo piccolo" onclick={copia} title="Copia il prompt da dare a ChatGPT, Claude o un altro modello per preparare il documento nel formato giusto">{copiato ? '✓ Prompt copiato' : 'Copia il prompt per l\'IA'}</button>
+        <button class="btn" onclick={() => (importaA3Aperto = true)}><Icona nome="programma" /> Importa A3 (.json)…</button>
         <button class="btn" onclick={() => dialogo?.showModal()}><Icona nome="documento" /> Da un documento…</button>
         <button class="btn pieno" onclick={nuovo}><Icona nome="piu" /> Nuovo programma</button>
       </div>
@@ -42,15 +46,39 @@
   </header>
   <p class="sotto intro">Programmi e protocolli di intervento, divisi in moduli e unità. Si assegnano a un gruppo, a una classe o a {T('un')}: nelle sedute PsyDiary propone l'unità giusta, e l'ordine si cambia per ciascuno.</p>
   <div class="carte">
+    {#if CATALOGO_A3_META}
+      {@const nA3 = inCorso(ID_A3)}
+      <a class="carta carta-a3" href={'#/programma/' + ID_A3}>
+        <span class="eti">Catalogo standard · {(CATALOGO_A3_META.destinatari || []).map((d) => DESTINATARI[d]).join(' · ')}</span>
+        <span class="nome display">{CATALOGO_A3_META.nome}</span>
+        <span class="mod">
+          {#each CATALOGO_A3_META.moduli as m (m.id)}
+            <span class="m" title={m.nome}>
+              <MiniaturaModuloA3 moduloId={m.id} colore={m.coloreCategoria} dimensione="md" />
+              <span class="mn">{m.nome}</span>
+            </span>
+          {/each}
+        </span>
+        <span class="piede sotto piccolo">8 moduli · 17 unità · laboratori M1–M8 · schede A4{nA3 ? ' · in corso con ' + nA3 : ''}</span>
+      </a>
+    {/if}
     {#each elenco as p (p.id)}
       {@const n = inCorso(p.id)}
       <a class="carta" href={'#/programma/' + p.id}>
-        <span class="eti">{(p.destinatari || []).map((d) => DESTINATARI[d]).join(' · ') || 'per tutti'}{#if riservato(p)}<span class="ris" title="Riservato"><Icona nome="lucchetto" /></span>{/if}</span>
+        <span class="eti">
+          {(p.destinatari || []).map((d) => DESTINATARI[d]).join(' · ') || 'per tutti'}
+          {#if p.fasciaEta && p.fasciaEta !== 'tutte'} · {p.fasciaEta} anni{/if}
+          {#if riservato(p)}<span class="ris" title="Riservato"><Icona nome="lucchetto" /></span>{/if}
+        </span>
         <span class="nome display">{p.nome}</span>
         <span class="mod">
           {#each (p.moduli || []).filter((m) => m.nome || m.unita?.length) as m, i (m.id)}
             <span class="m" title={m.nome}>
-              <span class="img"><Immagine id={m.immagine} forma="tondo" seme={m.id} iniziale={(m.nome || '?')[0]} piccola tinta={i % 2 ? 'spot' : 'inchiostro'} /></span>
+              {#if eCatalogoA3(p)}
+                <MiniaturaModuloA3 moduloId={m.id} colore={m.coloreCategoria} dimensione="md" />
+              {:else}
+                <span class="img"><Immagine id={m.immagine} forma="tondo" seme={m.id} iniziale={(m.nome || '?')[0]} piccola tinta={i % 2 ? 'spot' : 'inchiostro'} /></span>
+              {/if}
               <span class="mn">{m.nome || 'Modulo'}</span>
             </span>
           {/each}
@@ -75,6 +103,12 @@
   </div>
 </dialog>
 
+{#if importaA3Aperto}
+  {#await import('../components/a3/ImportaArchivioA3Dialog.svelte') then mod}
+    <mod.default aperto={true} onChiudi={() => (importaA3Aperto = false)} />
+  {/await}
+{/if}
+
 <style>
   .programmi { max-width: 1240px; margin: 0 auto; padding: var(--s-6) var(--s-6) var(--s-8); }
   .testa { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: var(--s-4); margin-bottom: var(--s-3); }
@@ -83,6 +117,7 @@
   .intro { max-width: 70ch; margin: 0 0 var(--s-5); }
   .carte { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: var(--s-5); }
   .carta { display: grid; gap: var(--s-2); align-content: start; padding: var(--s-5); text-decoration: none; background: var(--carta-2); border: 1px solid var(--matita); border-radius: var(--r-grande); transition: box-shadow var(--d-breve) var(--e-uscita); }
+  .carta-a3 { border-color: var(--matita-forte); }
   .carta:hover { box-shadow: var(--ombra); }
   .nome { font-size: var(--t-lg); line-height: 1.1; }
   .ris { display: inline-flex; vertical-align: -2px; margin-left: 6px; }

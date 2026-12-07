@@ -1,6 +1,7 @@
 // Permessi, ruoli, visibilità per ambito e anagrafiche di base (pazienti, gruppi, programmi).
 import { dati, sessione, centro, OSPITE, salva, nuovoId } from './stato.svelte.js';
 import { REALE } from './centro/config.js';
+import { ID_A3, CATALOGO_A3_META } from './a3/meta.js';
 
 /** La persona che sta usando l'app (sempre aggiornata con i permessi). */
 export function io() {
@@ -21,7 +22,7 @@ export function puoModificare(autore, testo) {
 
 export const ragazzo = (id) => dati.ragazzi.find((r) => r.id === id) || null;
 export const gruppo = (id) => dati.gruppi.find((g) => g.id === id) || null;
-export const programma = (id) => dati.programmi.find((p) => p.id === id) || null;
+export const programma = (id) => dati.programmi.find((p) => p.id === id) || (id === ID_A3 ? CATALOGO_A3_META : null);
 
 export const nomeBreve = (r) => (r ? `${r.nome} ${r.cognome ? r.cognome[0] + '.' : ''}`.trim() : '?');
 export const nomeCompleto = (r) => (r ? `${r.nome} ${r.cognome || ''}`.trim() : '?');

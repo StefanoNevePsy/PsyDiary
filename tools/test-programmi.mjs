@@ -1,6 +1,14 @@
 // Programmi e protocolli (node tools/test-programmi.mjs)
 import { PROMPT_PROGRAMMA } from '../src/lib/prompt-programma.js';
-import { nuovoProgramma, nuovoModulo, nuovaUnita, assegna, unitaInOrdine, statoUnita, prossima, avanzamento, anticipa, aggiornaDa, daAggiornare, pianoDi, daTesto, aTesto, sedutaFatta, adatto } from '../src/lib/programmi.js';
+import {
+  nuovoProgramma, nuovoModulo, nuovaUnita, assegna, unitaInOrdine, statoUnita,
+  prossima, prossimeN, avanzamento, anticipa, aggiornaDa, daAggiornare, pianoDi,
+  daTesto, aTesto, sedutaFatta, adatto,
+  inizializzaOrdineUnita, spostaUnitaLibera, ripristinaOrdineModuli, copiaOrdine,
+  spostaModuloAllaPosizione, spostaUnitaAllaPosizione, spostaUnitaNelModulo, alternaGiaFatta,
+} from '../src/lib/programmi.js';
+import { CATALOGO_A3_META } from '../src/lib/a3/meta.js';
+import { trovaUnitaA3 } from '../src/lib/a3/loader.js';
 let n = 0, f = 0;
 const ok = (c, m) => { n++; if (!c) { f++; console.log('NO  ' + m); } else console.log('ok  ' + m); };
 
@@ -87,6 +95,69 @@ ok(nuovoProgramma().moduli.length === 1, 'programma nuovo con un modulo');
   const pe = daTesto(es);
   ok(pe.moduli.length === 2 && pe.moduli[0].unita.length === 3 && pe.libere.length === 1, 'l\'esempio del prompt: 2 moduli, 4 unità, 1 attività libera');
   ok(pe.moduli[0].unita[2].facoltativa && pe.moduli[0].unita[0].durata === 60 && pe.descrizione.startsWith('Percorso'), 'con facoltativa, durata e descrizione');
+}
+
+// Sequenza libera unità (spezzando i moduli), copia ordine, catalogo A3 leggero e pianoDi A3
+{
+  const asA3 = assegna(CATALOGO_A3_META, '2026-12-01');
+  ok(asA3.catalogo === 'a3' && asA3.programmaId === CATALOGO_A3_META.id, 'assegna A3 conserva catalogo leggero');
+  ok(!('sintesiTeorica' in asA3.moduli[0].unita[0]) && !('schede' in asA3.moduli[0].unita[0]), 'assegnazione A3 non copia contenuti statici pesanti');
+
+  // Spezza i moduli portando u-3-1 prima di u-1-2
+  let lib = inizializzaOrdineUnita(asA3);
+  ok(lib.ordineUnita.length === 17 && lib.ordineUnita[0] === 'u-1-1', 'inizializzaOrdineUnita: 17 unità');
+  // Sposta u-3-1 (indice 4: u-1-1, u-1-2, u-2-1, u-2-2, u-3-1) di 3 posizioni indietro -> indice 1
+  lib = spostaUnitaLibera(lib, 'u-3-1', -1);
+  lib = spostaUnitaLibera(lib, 'u-3-1', -1);
+  lib = spostaUnitaLibera(lib, 'u-3-1', -1);
+  const ord = unitaInOrdine(lib);
+  ok(ord[0].unita.id === 'u-1-1' && ord[1].unita.id === 'u-3-1' && ord[2].unita.id === 'u-1-2', 'sequenza libera spezza i moduli');
+  ok(ord[1].modulo.id === 'mod-3' && ord[1].n === 2, 'unità fuori modulo conserva riferimento al suo modulo');
+
+  const sed1 = [{ id: 'sa1', data: '2026-12-01', ora: '15:00', tipo: 'gruppo', programma: { assegnazione: lib.id, unita: 'u-1-1' }, resoconto: 'Fatta' }];
+  ok(prossima(lib, sed1).unita.id === 'u-3-1', 'prossima segue ordineUnita');
+  ok(prossimeN(lib, sed1, 2).map((x) => x.unita.id).join() === 'u-3-1,u-1-2', 'prossimeN segue ordineUnita');
+  ok(avanzamento(lib, sed1).fatte === 1 && avanzamento(lib, sed1).totale === 17, 'avanzamento con ordineUnita');
+
+  // Copia ordine verso un altro gruppo senza ereditare saltate/chiusa
+  const libSporco = { ...lib, saltate: ['u-1-2'], chiusa: true };
+  const asGruppo2 = assegna(CATALOGO_A3_META, '2026-12-05', { copiaOrdineDa: libSporco });
+  ok(asGruppo2.ordineUnita?.slice(0, 3).join() === 'u-1-1,u-3-1,u-1-2', 'copiaOrdine eredita ordineUnita');
+  ok(asGruppo2.saltate.length === 0 && !asGruppo2.chiusa, 'copiaOrdine non eredita saltate o chiusa');
+
+  // aggiornaDa conserva ordineUnita e catalogo
+  const libAgg = aggiornaDa(lib, CATALOGO_A3_META);
+  ok(libAgg.catalogo === 'a3' && libAgg.ordineUnita?.slice(0, 3).join() === 'u-1-1,u-3-1,u-1-2', 'aggiornaDa conserva ordineUnita e catalogo');
+
+  // ripristinaOrdineModuli torna all'ordine per moduli
+  const rip = ripristinaOrdineModuli(lib);
+  ok(!('ordineUnita' in rip) && unitaInOrdine(rip)[1].unita.id === 'u-1-2', 'ripristinaOrdineModuli rimuove ordineUnita');
+
+  // Helper Drag & Drop a posizione esatta
+  const modSpost = spostaModuloAllaPosizione(asA3, 'mod-3', 0);
+  ok(modSpost.moduli[0].id === 'mod-3' && modSpost.moduli[1].id === 'mod-1', 'spostaModuloAllaPosizione sposta mod-3 in prima posizione');
+  const unNelMod = spostaUnitaNelModulo(asA3, 'mod-3', 'u-3-3', 0);
+  ok(unNelMod.moduli[2].unita[0].id === 'u-3-3' && unNelMod.moduli[2].unita[1].id === 'u-3-1', 'spostaUnitaNelModulo riordina nel modulo');
+  const unPos = spostaUnitaAllaPosizione(asA3, 'u-4-1', 0);
+  ok(unPos.ordineUnita[0] === 'u-4-1' && unPos.ordineUnita[1] === 'u-1-1', 'spostaUnitaAllaPosizione inizializza e sposta u-4-1 in cima');
+
+  // pianoDi arricchito per A3
+  const dett = await trovaUnitaA3('u-1-1');
+  const pianoA3 = pianoDi(asA3, 'u-1-1', dett.unita);
+  ok(pianoA3.includes('**Obiettivi osservabili:**') && pianoA3.includes('**Lavagna SST:**') && pianoA3.includes('**Scaletta 120 min:**') && pianoA3.includes('**Missioni della settimana:**'), 'pianoDi arricchito per A3');
+
+  // giaFatte e fasciaEta / ordineUnita su modello
+  let gf = { ...asA3, saltate: ['u-1-1'] };
+  gf = alternaGiaFatta(gf, 'u-1-1');
+  ok(gf.giaFatte.includes('u-1-1') && !gf.saltate.includes('u-1-1'), 'alternaGiaFatta segna fatta e toglie da saltate');
+  ok(statoUnita(gf, []).get('u-1-1').stato === 'fatta' && statoUnita(gf, []).get('u-1-1').giaFatta === true, 'statoUnita riconosce giaFatte');
+  ok(prossima(gf, []).unita.id === 'u-1-2' && avanzamento(gf, []).fatte === 1, 'prossima e avanzamento contano giaFatte');
+  gf = alternaGiaFatta(gf, 'u-1-1');
+  ok(!gf.giaFatte.includes('u-1-1') && statoUnita(gf, []).get('u-1-1').stato === 'da-fare', 'alternaGiaFatta può togliere lo stato');
+
+  const modConFascia = { ...CATALOGO_A3_META, id: 'pmod1113', fasciaEta: '11-13', ordineUnita: ['u-2-1', 'u-1-1'] };
+  const asFascia = assegna(modConFascia, '2026-12-07');
+  ok(asFascia.fasciaEta === '11-13' && asFascia.ordineUnita[0] === 'u-2-1', 'assegna conserva fasciaEta e ordineUnita dal modello');
 }
 console.log(`\n${n - f}/${n} superati`);
 process.exit(f ? 1 : 0);

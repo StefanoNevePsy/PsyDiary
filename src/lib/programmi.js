@@ -6,10 +6,12 @@
 //     moduli: [{ id, nome, immagine, unita: [{ id, titolo, obiettivi, attivita, durata, facoltativa }] }],
 //     libere: [{ id, titolo, attivita, durata }] }          ← menù di attività libere
 // Assegnazione (dentro il gruppo, la classe o il paziente, in .programmi):
-//   { id, programmaId, nome, dal, versione, moduli, libere, saltate: [idUnità], chiusa }
+//   { id, programmaId, catalogo?, nome, dal, versione, moduli, libere,
+//     ordineUnita?: [idUnità], saltate: [idUnità], chiusa }
 //   È una COPIA del programma: l'ordine dei moduli e delle unità si cambia qui,
-//   per quel gruppo, senza toccare la biblioteca né gli altri.
-// Seduta collegata: seduta.programma = { assegnazione, unita, libera?, esito? }
+//   per quel gruppo, senza toccare la biblioteca né gli altri. Se è presente
+//   ordineUnita, le unità possono essere riordinate liberamente anche spezzando i moduli.
+// Seduta collegata: seduta.programma = { assegnazione, unita, libera?, esito?, vpx?, schede?, checklist?, noteA3? }
 //   esito: 'fatta' | 'non-fatta' (scelto a mano); senza esito è fatta quando
 //   ha il resoconto.
 // Il ritmo è per sedute: la prossima unità è la prima non ancora fatta né già
@@ -33,14 +35,168 @@ export const adatto = (p, tipo) => !p.destinatari?.length || p.destinatari.inclu
 // ---------------------------------------------------------------------------
 // Assegnazione
 const copia = (x) => JSON.parse(JSON.stringify(x));
-export function assegna(p, dal) {
-  return { id: id('as'), programmaId: p.id, nome: p.nome, dal: dal || null, versione: p.modificato || null, moduli: copia(p.moduli || []), libere: copia(p.libere || []), saltate: [], chiusa: false };
+const moduloLeggero = (m) => ({
+  id: m.id,
+  ...(m.codice ? { codice: m.codice } : {}),
+  nome: m.nome,
+  ...(m.coloreCategoria ? { coloreCategoria: m.coloreCategoria } : {}),
+  immagine: m.immagine || null,
+  unita: (m.unita || []).map((u) => ({
+    id: u.id,
+    ...(u.codice ? { codice: u.codice } : {}),
+    titolo: u.titolo,
+    ...(u.obiettivi ? { obiettivi: u.obiettivi } : {}),
+    durata: u.durata ?? null,
+    facoltativa: !!u.facoltativa,
+  })),
+});
+
+export function assegna(p, dal, opz = {}) {
+  const moduli = p.catalogo ? (p.moduli || []).map(moduloLeggero) : copia(p.moduli || []);
+  const as = {
+    id: id('as'),
+    programmaId: p.id,
+    ...(p.catalogo ? { catalogo: p.catalogo } : {}),
+    ...(p.fasciaEta ? { fasciaEta: p.fasciaEta } : {}),
+    nome: p.nome,
+    dal: dal || null,
+    versione: p.modificato || null,
+    moduli,
+    libere: copia(p.libere || []),
+    ...(Array.isArray(p.ordineUnita) && p.ordineUnita.length ? { ordineUnita: [...p.ordineUnita] } : {}),
+    saltate: [],
+    chiusa: false,
+  };
+  return opz.copiaOrdineDa ? copiaOrdine(as, opz.copiaOrdineDa) : as;
 }
+
+/**
+ * Copia l'ordine di moduli, unità e (se presente) la sequenza libera ordineUnita
+ * da un'altra assegnazione dello stesso programma, senza copiare saltate/chiusa/stati.
+ */
+export function copiaOrdine(dest, sorgente) {
+  if (!sorgente) return dest;
+  const modDest = new Map((dest.moduli || []).map((m) => [m.id, m]));
+  const moduli = [];
+  for (const ms of sorgente.moduli || []) {
+    const md = modDest.get(ms.id);
+    if (!md) continue;
+    modDest.delete(ms.id);
+    const unDest = new Map((md.unita || []).map((u) => [u.id, u]));
+    const unita = [];
+    for (const us of ms.unita || []) {
+      const ud = unDest.get(us.id);
+      if (ud) { unita.push(ud); unDest.delete(us.id); }
+    }
+    for (const ud of unDest.values()) unita.push(ud);
+    moduli.push({ ...md, unita });
+  }
+  for (const md of modDest.values()) moduli.push(md);
+
+  const tuttiIds = new Set(moduli.flatMap((m) => (m.unita || []).map((u) => u.id)));
+  if (Array.isArray(sorgente.ordineUnita) && sorgente.ordineUnita.length) {
+    const ordineUnita = [];
+    const visti = new Set();
+    for (const uid of sorgente.ordineUnita) {
+      if (tuttiIds.has(uid) && !visti.has(uid)) { ordineUnita.push(uid); visti.add(uid); }
+    }
+    for (const uid of tuttiIds) if (!visti.has(uid)) ordineUnita.push(uid);
+    return { ...dest, moduli, ordineUnita };
+  }
+  const { ordineUnita: _rimosso, ...resto } = dest;
+  return { ...resto, moduli };
+}
+
 /** Le unità nell'ordine dell'assegnazione: [{ modulo, unita, n }] (n da 1). */
 export function unitaInOrdine(as) {
+  const naturali = [];
+  const perId = new Map();
+  for (const m of as.moduli || []) {
+    for (const u of m.unita || []) {
+      const item = { modulo: m, unita: u };
+      naturali.push(item);
+      perId.set(u.id, item);
+    }
+  }
+  if (!Array.isArray(as.ordineUnita) || !as.ordineUnita.length) {
+    return naturali.map((x, i) => ({ ...x, n: i + 1 }));
+  }
   const out = [];
-  for (const m of as.moduli || []) for (const u of m.unita || []) out.push({ modulo: m, unita: u, n: out.length + 1 });
+  const visti = new Set();
+  for (const uid of as.ordineUnita) {
+    const item = perId.get(uid);
+    if (item && !visti.has(uid)) {
+      visti.add(uid);
+      out.push({ ...item, n: out.length + 1 });
+    }
+  }
+  for (const item of naturali) {
+    if (!visti.has(item.unita.id)) {
+      visti.add(item.unita.id);
+      out.push({ ...item, n: out.length + 1 });
+    }
+  }
   return out;
+}
+
+/** Attiva (o riallinea) la sequenza libera delle unità per l'assegnazione. */
+export function inizializzaOrdineUnita(as) {
+  return { ...as, ordineUnita: unitaInOrdine(as).map((x) => x.unita.id) };
+}
+
+/** Sposta un'unità nella sequenza libera (anche scavalcando i confini di modulo). */
+export function spostaUnitaLibera(as, uid, verso) {
+  const base = Array.isArray(as.ordineUnita) && as.ordineUnita.length ? as.ordineUnita : unitaInOrdine(as).map((x) => x.unita.id);
+  const lista = [...base];
+  const i = lista.indexOf(uid);
+  if (i < 0) return as;
+  const next = sposta(lista, i, verso);
+  return { ...as, ordineUnita: next };
+}
+
+/** Sposta un elemento di una lista da indice `da` a indice `a` (clamped). */
+function spostaIndice(lista, da, a) {
+  if (!Array.isArray(lista) || da < 0 || da >= lista.length) return lista;
+  const dest = Math.max(0, Math.min(lista.length - 1, a));
+  if (da === dest) return lista;
+  const copiaLista = [...lista];
+  const [elem] = copiaLista.splice(da, 1);
+  copiaLista.splice(dest, 0, elem);
+  return copiaLista;
+}
+
+/** Sposta il modulo `idModulo` alla posizione `nuovoIndice` in `as.moduli`. */
+export function spostaModuloAllaPosizione(as, idModulo, nuovoIndice) {
+  const lista = as.moduli || [];
+  const i = lista.findIndex((m) => m.id === idModulo);
+  if (i < 0) return as;
+  return { ...as, moduli: spostaIndice(lista, i, nuovoIndice) };
+}
+
+/** Sposta l'unità `uid` alla posizione `nuovoIndice` nella sequenza libera `ordineUnita`. */
+export function spostaUnitaAllaPosizione(as, uid, nuovoIndice) {
+  const base = Array.isArray(as.ordineUnita) && as.ordineUnita.length ? as.ordineUnita : unitaInOrdine(as).map((x) => x.unita.id);
+  const i = base.indexOf(uid);
+  if (i < 0) return as;
+  return { ...as, ordineUnita: spostaIndice(base, i, nuovoIndice) };
+}
+
+/** Sposta l'unità `uid` alla posizione `nuovoIndice` dentro il modulo `idModulo`. */
+export function spostaUnitaNelModulo(as, idModulo, uid, nuovoIndice) {
+  const moduli = (as.moduli || []).map((m) => {
+    if (m.id !== idModulo) return m;
+    const unita = m.unita || [];
+    const i = unita.findIndex((u) => u.id === uid);
+    if (i < 0) return m;
+    return { ...m, unita: spostaIndice(unita, i, nuovoIndice) };
+  });
+  return { ...as, moduli };
+}
+
+/** Torna all'ordine raggruppato per moduli rimuovendo la sequenza libera. */
+export function ripristinaOrdineModuli(as) {
+  const { ordineUnita: _rimosso, ...resto } = as;
+  return resto;
 }
 const scritto = (t) => !!(t && String(t).replace(/[\s#>*_\-[\]x]/gi, '').length);
 /** La seduta conta come "fatta" per la sua unità? */
@@ -51,20 +207,37 @@ export function sedutaFatta(s) {
   return scritto(s.resoconto);
 }
 /**
- * Lo stato di ogni unità: Map(idUnità → { stato, sedute }).
+ * Lo stato di ogni unità: Map(idUnità → { stato, sedute, fatte, previste, giaFatta }).
  * stato: 'fatta' | 'prevista' (in una seduta, non ancora fatta) | 'saltata' | 'da-fare'
  */
 export function statoUnita(as, sedute) {
   const mie = (sedute || []).filter((s) => s.programma?.assegnazione === as.id && !s.programma.libera && !s.annullata);
+  const giaFatteSet = new Set(as.giaFatte || []);
   const out = new Map();
   for (const { unita } of unitaInOrdine(as)) {
     const sue = mie.filter((s) => s.programma.unita === unita.id).sort((a, b) => (a.data + (a.ora || '')).localeCompare(b.data + (b.ora || '')));
     const fatte = sue.filter(sedutaFatta);
+    const giaFatta = !fatte.length && giaFatteSet.has(unita.id);
     const previste = sue.filter((s) => !sedutaFatta(s) && s.programma.esito !== 'non-fatta');
-    const stato = fatte.length ? 'fatta' : previste.length ? 'prevista' : (as.saltate || []).includes(unita.id) ? 'saltata' : 'da-fare';
-    out.set(unita.id, { stato, sedute: sue, fatte, previste });
+    const stato = fatte.length || giaFatta ? 'fatta' : previste.length ? 'prevista' : (as.saltate || []).includes(unita.id) ? 'saltata' : 'da-fare';
+    out.set(unita.id, { stato, sedute: sue, fatte, previste, giaFatta });
   }
   return out;
+}
+
+/** Segna o toglie un'unità come già completata prima dell'uso di PsyDiary (rimuovendola da saltate). */
+export function alternaGiaFatta(as, uid) {
+  const cur = new Set(as.giaFatte || []);
+  if (cur.has(uid)) {
+    cur.delete(uid);
+    return { ...as, giaFatte: [...cur] };
+  }
+  cur.add(uid);
+  return {
+    ...as,
+    giaFatte: [...cur],
+    saltate: (as.saltate || []).filter((k) => k !== uid),
+  };
 }
 /**
  * La prossima unità da proporre in una seduta (o null a programma finito).
@@ -124,27 +297,71 @@ export function anticipa(as, idModulo, sedute) {
 export function aggiornaDa(as, p) {
   const nuovi = new Map((p.moduli || []).map((m) => [m.id, m]));
   const moduli = [];
+  const clonaMod = (m) => (p.catalogo || as.catalogo ? moduloLeggero(m) : copia(m));
+  const clonaUn = (u) => (p.catalogo || as.catalogo ? moduloLeggero({ unita: [u] }).unita[0] : copia(u));
   for (const m of as.moduli || []) {
     const n = nuovi.get(m.id);
     if (!n) continue;
     const un = new Map((n.unita || []).map((u) => [u.id, u]));
-    const unita = (m.unita || []).filter((u) => un.has(u.id)).map((u) => copia(un.get(u.id)));
-    for (const u of n.unita || []) if (!unita.some((x) => x.id === u.id)) unita.push(copia(u));
-    moduli.push({ ...copia(n), unita });
+    const unita = (m.unita || []).filter((u) => un.has(u.id)).map((u) => clonaUn(un.get(u.id)));
+    for (const u of n.unita || []) if (!unita.some((x) => x.id === u.id)) unita.push(clonaUn(u));
+    moduli.push({ ...clonaMod(n), unita });
     nuovi.delete(m.id);
   }
-  for (const n of nuovi.values()) moduli.push(copia(n));
-  return { ...as, nome: p.nome, versione: p.modificato || null, moduli, libere: copia(p.libere || []) };
+  for (const n of nuovi.values()) moduli.push(clonaMod(n));
+  const aggiornata = {
+    ...as,
+    ...(p.catalogo ? { catalogo: p.catalogo } : {}),
+    nome: p.nome,
+    versione: p.modificato || null,
+    moduli,
+    libere: copia(p.libere || []),
+  };
+  if (Array.isArray(as.ordineUnita) && as.ordineUnita.length) {
+    const validi = new Set(moduli.flatMap((m) => (m.unita || []).map((u) => u.id)));
+    const ordineUnita = as.ordineUnita.filter((uid) => validi.has(uid));
+    for (const uid of validi) if (!ordineUnita.includes(uid)) ordineUnita.push(uid);
+    aggiornata.ordineUnita = ordineUnita;
+  }
+  return aggiornata;
 }
 export const daAggiornare = (as, p) => !!p && !!p.modificato && p.modificato !== as.versione;
 
 /** Il testo da mettere nel piano della seduta per un'unità (o attività libera). */
-export function pianoDi(as, uid) {
+export function pianoDi(as, uid, unitaA3 = null) {
   const t = trova(as, uid);
   if (!t) return '';
   const { modulo, unita } = t;
   const titolo = `### ${modulo?.nome ? modulo.nome + ' · ' : ''}${unita.titolo || 'Attività'}`;
   const parti = [titolo];
+  if (unitaA3) {
+    if (unitaA3.obiettiviOsservabili?.length) {
+      parti.push('', '**Obiettivi osservabili:**', ...unitaA3.obiettiviOsservabili.map((o) => `- ${o}`));
+    }
+    if (unitaA3.lavagnaSST?.titolo) {
+      parti.push('', `**Lavagna SST:** ${unitaA3.lavagnaSST.titolo}`);
+      for (const p of (unitaA3.lavagnaSST.passiChiave || []).slice(0, 4)) parti.push(`- ${p}`);
+    }
+    parti.push(
+      '',
+      '**Scaletta 120 min:**',
+      '- [ ] 00–25 min · Accoglienza & Check-in energetico',
+      '- [ ] 25–55 min · Lavagna SST & Modellamento A/B',
+      '- [ ] 55–65 min · Pausa strutturata / sensoriale',
+      '- [ ] 65–110 min · Laboratorio esperienziale & Schede',
+      '- [ ] 110–120 min · Debriefing & Missione su 3 livelli'
+    );
+    if (unitaA3.missioni) {
+      parti.push(
+        '',
+        '**Missioni della settimana:**',
+        `- L1 Osservare: ${unitaA3.missioni.osservare}`,
+        `- L2 Con supporto: ${unitaA3.missioni.provareConSupporto}`,
+        `- L3 In autonomia: ${unitaA3.missioni.sperimentareInSicurezza}`
+      );
+    }
+    return parti.join('\n');
+  }
   if (unita.obiettivi) parti.push('', '**Obiettivi:** ' + unita.obiettivi.trim());
   if (unita.attivita) parti.push('', unita.attivita.trim());
   return parti.join('\n');

@@ -59,5 +59,44 @@ ok(immaginiDi({ allegati: [al('a1x', 'g')] }).includes('a1x'), 'gli allegati via
   ok(ambitoDi('note', { ragazzoId: 'raula', categoria: 'gruppo' }, opz) === 'aula', '"nel gruppo" su un paziente dell\'aula: nell\'aula');
   ok(!('accesso' in vociDi('gruppi', { id: 'gcla', accesso: { proprietario: 'io' } }, opz)[0].dati), 'la condivisione del prototipo non viaggia');
 }
+// sedute con schede A4 e V/P/X: ambito del gruppo/ragazzo e fusione a tre vie per chiave
+{
+  const opz = { gruppoRiservato: (gid) => gid === 'gpriv' };
+  const sAula = { id: 'sa1', tipo: 'gruppo', gruppoId: 'gaula', programma: { assegnazione: 'as1', unita: 'u-1-1', vpx: { 'u-1-1': { v: 1, p: 0, x: 0, storico: ['V'] } }, schede: { 'S01::r1': { c1: 'A' } } } };
+  const sPriv = { ...sAula, id: 'sp1', gruppoId: 'gpriv' };
+  const sInd = { id: 'si1', tipo: 'individuale', ragazzoId: 'rpriv', programma: sAula.programma };
+  ok(ambitoDi('sedute', sAula, opz) === 'aula', 'seduta A3 gruppo aperto: ambito aula');
+  ok(ambitoDi('sedute', sPriv, opz) === 'g:gpriv', 'seduta A3 gruppo riservato: ambito g:<id>');
+  ok(ambitoDi('sedute', sInd, opz) === 'r:rpriv', 'seduta A3 individuale: ambito r:<id>');
+
+  const baseSed = {
+    id: 'sa1',
+    programma: {
+      assegnazione: 'as1',
+      unita: 'u-1-1',
+      vpx: { 'u-1-1': { v: 1, p: 0, x: 0, storico: ['V'] } },
+      schede: { 'S01::r1': { c1: 'Base' } },
+      checklist: { 'u-1-1::mat-schede': true },
+    },
+  };
+  const miaSed = {
+    ...baseSed,
+    programma: {
+      ...baseSed.programma,
+      schede: { 'S01::r1': { c1: 'Base', c2: 'Mio' }, 'S01::@gruppo': { c1: 'Patto' } },
+    },
+  };
+  const loroSed = {
+    ...baseSed,
+    programma: {
+      ...baseSed.programma,
+      vpx: { ...baseSed.programma.vpx, 'u-1-2': { v: 2, p: 1, x: 0, storico: ['V', 'V', 'P'] } },
+      schede: { 'S01::r1': { c1: 'Base' }, 'S01::r2': { c1: 'Loro' } },
+    },
+  };
+  const fusa = unisci(baseSed, miaSed, loroSed);
+  ok(fusa.programma.schede['S01::r1'].c2 === 'Mio' && fusa.programma.schede['S01::@gruppo'].c1 === 'Patto', 'fusione A3 conserva schede locali e @gruppo');
+  ok(fusa.programma.schede['S01::r2'].c1 === 'Loro' && fusa.programma.vpx['u-1-2'].v === 2, 'fusione A3 conserva schede e V/P/X di altri partecipanti/unità');
+}
 console.log(`\n${n - f}/${n} superati`);
 process.exit(f ? 1 : 0);

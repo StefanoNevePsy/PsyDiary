@@ -1,0 +1,542 @@
+/* Stili dedicati all'integrazione Protocollo A3 (caricati pigramente col chunk A3).
+   Usa esclusivamente i token CSS di PsyDiary e il prefisso .a3- per evitare
+   collisioni con classi globali (.barra, .retino, .btn, .campo, .input). */
+
+.a3-wrap {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: var(--s-5) var(--s-5) var(--s-8);
+  display: grid;
+  gap: var(--s-5);
+}
+
+.a3-testa {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.a3-testa-riga {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+}
+
+.a3-torna {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--t-sm);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.a3-testa h1 {
+  font-size: var(--t-xl);
+  line-height: 1.08;
+}
+
+.a3-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  border-bottom: 1px solid var(--matita);
+  padding-bottom: var(--s-3);
+}
+
+.a3-tab {
+  min-height: 44px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--matita-forte);
+  background: transparent;
+  color: var(--inchiostro-2);
+  font-weight: 600;
+  font-size: var(--t-sm);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.a3-tab:hover { background: var(--carta-3); }
+.a3-tab[aria-selected='true'],
+.a3-tab[aria-current='step'] {
+  background: var(--inchiostro);
+  border-color: var(--inchiostro);
+  color: var(--su-inchiostro);
+}
+
+/* Panoramica moduli & unità */
+.a3-moduli {
+  display: grid;
+  gap: var(--s-4);
+}
+
+.a3-modulo {
+  background: var(--carta-2);
+  border: 1px solid var(--matita);
+  border-left: 6px solid var(--mod-col, var(--spot));
+  border-radius: var(--r-grande);
+  padding: var(--s-4);
+  display: grid;
+  gap: var(--s-3);
+}
+
+.a3-mod-testa {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s-3);
+}
+
+.a3-mod-identita {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-3);
+  flex: 1;
+  min-width: 240px;
+}
+
+.a3-mod-badge {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: var(--t-xs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--mod-col, var(--spot-testo));
+  border: 1px solid color-mix(in oklch, var(--mod-col, var(--spot)) 38%, transparent);
+  background: color-mix(in oklch, var(--mod-col, var(--spot)) 13%, var(--carta));
+}
+
+.a3-unita-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s-2);
+}
+
+.a3-unita-btn {
+  width: 100%;
+  text-align: left;
+  padding: var(--s-3) var(--s-4);
+  border: 1px solid var(--matita);
+  border-radius: var(--r);
+  background: var(--carta);
+  cursor: pointer;
+  display: grid;
+  gap: 4px;
+  transition: border-color var(--d-breve) var(--e-uscita), background var(--d-breve) var(--e-uscita);
+}
+
+.a3-unita-btn:hover {
+  background: var(--carta-3);
+  border-color: var(--matita-forte);
+}
+
+.a3-unita-riga {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-2);
+}
+
+/* Vista unità a 4 fasi */
+.a3-fasi {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.a3-fase-btn {
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 1px solid var(--matita-forte);
+  border-radius: var(--r);
+  background: var(--carta-2);
+  color: var(--inchiostro);
+  cursor: pointer;
+  text-align: left;
+  display: grid;
+  gap: 2px;
+}
+
+.a3-fase-btn:hover { background: var(--carta-3); }
+.a3-fase-btn[aria-pressed='true'] {
+  background: var(--inchiostro);
+  border-color: var(--inchiostro);
+  color: var(--su-inchiostro);
+}
+.a3-fase-btn small { font-size: 11.5px; opacity: 0.85; font-weight: 400; }
+
+.a3-scheda {
+  background: var(--carta-2);
+  border: 1px solid var(--matita);
+  border-radius: var(--r-grande);
+  padding: var(--s-4);
+  display: grid;
+  gap: var(--s-3);
+}
+
+.a3-griglia-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--s-4);
+}
+
+.a3-box {
+  background: var(--carta);
+  border: 1px solid var(--matita);
+  border-radius: var(--r);
+  padding: var(--s-3);
+  display: grid;
+  gap: 6px;
+}
+
+.a3-box-tratteggiato {
+  border-style: dashed;
+}
+
+.a3-checklist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.a3-check-btn {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--matita);
+  border-radius: var(--r);
+  background: var(--carta);
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.a3-check-btn[aria-pressed='true'] {
+  border-color: var(--g-verde);
+  background: color-mix(in oklch, var(--g-verde) 10%, var(--carta));
+}
+
+.a3-lavagna {
+  padding: var(--s-4);
+  border: 1.5px solid var(--matita-forte);
+  border-radius: var(--r-grande);
+  background: var(--carta);
+  display: grid;
+  gap: var(--s-3);
+}
+
+.a3-passi-num {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.a3-passi-num li {
+  display: grid;
+  grid-template-columns: 32px 1fr;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.a3-num-spot {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: var(--spot-testo);
+}
+
+/* Barra timer 120 minuti */
+.a3-regia {
+  background: var(--carta-2);
+  border: 1.5px solid var(--matita-forte);
+  border-radius: var(--r-grande);
+  padding: var(--s-4);
+  display: grid;
+  gap: var(--s-3);
+}
+
+.a3-timer-riga {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+}
+
+.a3-timer-cifra {
+  font-family: var(--f-display);
+  font-size: 2rem;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.a3-blocchi {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 8px;
+}
+
+.a3-blocco-btn {
+  min-height: 48px;
+  padding: 8px 10px;
+  border: 1px solid var(--matita);
+  border-radius: var(--r);
+  background: var(--carta);
+  text-align: left;
+  cursor: pointer;
+  display: grid;
+  gap: 2px;
+}
+
+.a3-blocco-btn[aria-pressed='true'] {
+  border-color: var(--spot);
+  background: var(--spot-tenue);
+}
+
+/* Tasti V / P / X >= 74px */
+.a3-vpx-griglia {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s-3);
+}
+
+.a3-vpx-btn {
+  min-height: 82px;
+  padding: var(--s-3);
+  border-radius: var(--r-grande);
+  border: 1.5px solid var(--matita-forte);
+  background: var(--carta);
+  cursor: pointer;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 4px;
+}
+
+.a3-vpx-btn:hover { background: var(--carta-3); }
+.a3-vpx-btn--v { border-color: var(--g-verde); }
+.a3-vpx-btn--p { border-color: var(--g-arancio); }
+.a3-vpx-btn--x { border-color: var(--spot); }
+.a3-vpx-num { font-family: var(--f-display); font-size: 1.7rem; font-variant-numeric: tabular-nums; }
+
+/* Laboratori interattivi & widget */
+.a3-lab-hub {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: var(--s-3);
+}
+
+.a3-lab-card {
+  min-height: 44px;
+  padding: var(--s-3);
+  border: 1px solid var(--matita);
+  border-left: 5px solid var(--mod-col, var(--spot));
+  border-radius: var(--r);
+  background: var(--carta-2);
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-3);
+}
+
+.a3-lab-card[aria-pressed='true'] {
+  border-color: var(--mod-col, var(--spot));
+  background: color-mix(in oklch, var(--mod-col, var(--spot)) 12%, var(--carta));
+}
+
+.a3-lab-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--s-4);
+  align-items: start;
+}
+
+.a3-lab-scelte {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.a3-scelta-btn {
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid var(--matita-forte);
+  border-radius: var(--r);
+  background: var(--carta);
+  cursor: pointer;
+  text-align: left;
+  font-size: var(--t-sm);
+}
+
+.a3-scelta-btn[aria-pressed='true'] {
+  background: var(--inchiostro);
+  border-color: var(--inchiostro);
+  color: var(--su-inchiostro);
+}
+
+.a3-scelta-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.a3-pass-btn {
+  border-style: dashed;
+}
+
+.a3-fumetto {
+  padding: 10px 12px;
+  border: 1px solid var(--matita);
+  border-radius: var(--r);
+  background: var(--carta);
+  display: grid;
+  gap: 2px;
+}
+
+.a3-riferimento {
+  border: 0;
+  border-bottom: 1.5px solid var(--spot);
+  background: var(--spot-tenue);
+  color: var(--inchiostro);
+  border-radius: 4px;
+  padding: 0 5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Modali nativi: Proiettore full-viewport & Stampa A4 */
+.a3-proiettore {
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  padding: var(--s-5);
+  background: var(--carta);
+  color: var(--inchiostro);
+}
+
+.a3-proiettore[open] {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: var(--s-4);
+}
+
+.a3-proiettore-barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  border-bottom: 1px solid var(--matita);
+  padding-bottom: var(--s-3);
+}
+
+.a3-proiettore-corpo {
+  overflow: auto;
+  display: grid;
+  align-content: center;
+  max-width: 980px;
+  width: 100%;
+  margin: 0 auto;
+  gap: var(--s-4);
+}
+
+.a3-proiettore-titolo {
+  font-family: var(--f-display);
+  font-size: clamp(1.7rem, 3.2vw, 2.6rem);
+  line-height: 1.15;
+}
+
+.a3-proiettore-passi {
+  font-size: clamp(1.1rem, 1.8vw, 1.45rem);
+  line-height: 1.5;
+}
+
+.a3-dialog-stampa {
+  width: min(96vw, 960px);
+  height: min(92dvh, 880px);
+  padding: var(--s-4);
+  border: 1px solid var(--matita-forte);
+  border-radius: var(--r-grande);
+  background: var(--carta);
+  color: var(--inchiostro);
+}
+
+.a3-dialog-stampa[open] {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: var(--s-3);
+}
+
+.a3-dialog-stampa::backdrop,
+.a3-proiettore::backdrop {
+  background: oklch(0.15 0.02 265 / 0.65);
+}
+
+.a3-cornice-stampa {
+  width: 100%;
+  height: 100%;
+  border: 1px solid var(--matita);
+  border-radius: var(--r);
+  background: white;
+}
+
+/* Schede A4 inline */
+.a3-foglio-scheda {
+  background: var(--carta);
+  border: 1px solid var(--matita-forte);
+  border-radius: var(--r-grande);
+  padding: var(--s-5);
+  display: grid;
+  gap: var(--s-4);
+}
+
+.a3-carte-visive {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--s-2);
+}
+
+.a3-carta-visiva {
+  min-height: 44px;
+  padding: var(--s-3);
+  border: 1px dashed var(--matita-forte);
+  border-radius: var(--r);
+  background: var(--carta-2);
+  text-align: left;
+  cursor: pointer;
+  display: grid;
+  gap: 6px;
+}
+
+.a3-carta-visiva[aria-pressed='true'] {
+  border: 2px solid var(--spot);
+  background: var(--spot-tenue);
+}
+
+.a3-azioni {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  align-items: center;
+}
+
+@media (max-width: 720px) {
+  .a3-wrap { padding: var(--s-3) var(--s-3) var(--s-7); }
+  .a3-fasi { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .a3-vpx-griglia { grid-template-columns: 1fr; }
+  .a3-lab-stage { grid-template-columns: 1fr; }
+}

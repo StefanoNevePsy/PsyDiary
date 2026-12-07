@@ -6,8 +6,11 @@
   // come non fatta (resta da fare per la prossima).
   import { dati, gruppo, ragazzo, salva, puoGestire } from '../lib/dati.svelte.js';
   import { prossima, statoUnita, trova, pianoDi, unitaInOrdine, sedutaFatta } from '../lib/programmi.js';
+  import { eCatalogoA3 } from '../lib/a3/meta.js';
+  import { trovaUnitaA3 } from '../lib/a3/loader.js';
   import Immagine from './Immagine.svelte';
   import Icona from './Icona.svelte';
+  import MiniaturaModuloA3 from './a3/MiniaturaModuloA3.svelte';
 
   // s: la seduta (copia del foglio) · collega(prog, testoPiano): la modifica nel foglio
   let { s, collega, scollega, esito } = $props();
@@ -20,8 +23,12 @@
   const fatta = $derived(sedutaFatta(s));
   const passata = $derived(!!(s.resoconto && s.resoconto.trim()));
 
-  function usa(a, uid) {
-    collega({ assegnazione: a.id, unita: uid, ...(trova(a, uid)?.libera ? { libera: true } : {}) }, pianoDi(a, uid));
+  async function usa(a, uid) {
+    let unitaA3 = null;
+    if (eCatalogoA3(a) && !trova(a, uid)?.libera) {
+      try { unitaA3 = (await trovaUnitaA3(uid))?.unita || null; } catch (_e) { unitaA3 = null; }
+    }
+    collega({ assegnazione: a.id, unita: uid, ...(trova(a, uid)?.libera ? { libera: true } : {}) }, pianoDi(a, uid, unitaA3));
     scelta = null;
   }
   async function salta(a, uid) {
@@ -33,8 +40,14 @@
 </script>
 
 {#if legata && trovata}
-  <aside class="dal-programma legata" aria-label="Unità del programma">
-    {#if trovata.modulo}<span class="img"><Immagine id={trovata.modulo.immagine} forma="tondo" seme={trovata.modulo.id} iniziale={(trovata.modulo.nome || '?')[0]} piccola /></span>{/if}
+  <aside class="dal-programma legata" class:is-a3={eCatalogoA3(legata)} style={trovata.modulo?.coloreCategoria ? `--mod-col: ${trovata.modulo.coloreCategoria};` : ''} aria-label="Unità del programma">
+    {#if trovata.modulo}
+      {#if eCatalogoA3(legata)}
+        <MiniaturaModuloA3 moduloId={trovata.modulo.id} colore={trovata.modulo.coloreCategoria} dimensione="md" />
+      {:else}
+        <span class="img"><Immagine id={trovata.modulo.immagine} forma="tondo" seme={trovata.modulo.id} iniziale={(trovata.modulo.nome || '?')[0]} piccola /></span>
+      {/if}
+    {/if}
     <div class="testo">
       <p class="eti">{legata.nome}{trovata.modulo?.nome ? ' · ' + trovata.modulo.nome : ''}{trovata.libera ? ' · attività libera' : ''}</p>
       <p class="tit display">{trovata.unita.titolo}</p>
@@ -49,6 +62,9 @@
       {/if}
     </div>
     <div class="bottoni">
+      {#if eCatalogoA3(legata) && !trovata.libera}
+        <a class="btn piccolo spot" href={'#/programma/' + encodeURIComponent(legata.programmaId) + '?unita=' + encodeURIComponent(s.programma.unita) + '&seduta=' + encodeURIComponent(s.id) + (s.gruppoId ? '&gruppo=' + encodeURIComponent(s.gruppoId) : '') + '&fase=aula'}><Icona nome="laboratorio" /> Apri in aula / Materiali A3</a>
+      {/if}
       <button type="button" class="btn nudo piccolo" onclick={() => (scelta = scelta ? null : legata.id)}>Cambia</button>
       <button type="button" class="btn nudo piccolo" onclick={scollega} title="Questa seduta non fa parte del programma">Togli</button>
     </div>
@@ -56,8 +72,14 @@
 {:else if !s.programma}
   {#each attive as a (a.id)}
     {@const pr = prossima(a, sedute, s.id)}
-    <aside class="dal-programma" aria-label={'Dal programma ' + a.nome}>
-      {#if pr?.modulo}<span class="img"><Immagine id={pr.modulo.immagine} forma="tondo" seme={pr.modulo.id} iniziale={(pr.modulo.nome || '?')[0]} piccola /></span>{/if}
+    <aside class="dal-programma" class:is-a3={eCatalogoA3(a)} style={pr?.modulo?.coloreCategoria ? `--mod-col: ${pr.modulo.coloreCategoria};` : ''} aria-label={'Dal programma ' + a.nome}>
+      {#if pr?.modulo}
+        {#if eCatalogoA3(a)}
+          <MiniaturaModuloA3 moduloId={pr.modulo.id} colore={pr.modulo.coloreCategoria} dimensione="md" />
+        {:else}
+          <span class="img"><Immagine id={pr.modulo.immagine} forma="tondo" seme={pr.modulo.id} iniziale={(pr.modulo.nome || '?')[0]} piccola /></span>
+        {/if}
+      {/if}
       <div class="testo">
         <p class="eti">Dal programma · {a.nome}{pr?.modulo?.nome ? ' · ' + pr.modulo.nome : ''}</p>
         {#if pr}<p class="tit display">{pr.unita.titolo}</p>{#if pr.unita.obiettivi}<p class="sotto piccolo">{pr.unita.obiettivi}</p>{/if}
@@ -77,15 +99,24 @@
   {#if a}
     {@const st = statoUnita(a, sedute.filter((x) => x.id !== s.id))}
     <div class="scelta-unita" role="listbox" aria-label="Scegli l'unità">
-      {#each a.moduli as m (m.id)}
-        <p class="eti">{m.nome || 'Modulo'}</p>
-        {#each m.unita || [] as u (u.id)}
+      {#if Array.isArray(a.ordineUnita) && a.ordineUnita.length}
+        {#each unitaInOrdine(a) as { modulo: m, unita: u, n } (u.id)}
           {@const x = st.get(u.id)}
           <button type="button" role="option" aria-selected={s.programma?.unita === u.id} class={'stato-' + x.stato} onclick={() => usa(a, u.id)}>
-            <span class="segno">{x.stato === 'fatta' ? '✓' : x.stato === 'prevista' ? '◷' : x.stato === 'saltata' ? '–' : '○'}</span> {u.titolo}{u.facoltativa ? ' (facoltativa)' : ''}
+            <span class="segno">{x.stato === 'fatta' ? '✓' : x.stato === 'prevista' ? '◷' : x.stato === 'saltata' ? '–' : '○'}</span> {n}. {u.titolo}{u.facoltativa ? ' (facoltativa)' : ''} <span class="sotto piccolo">({m.codice || m.nome})</span>
           </button>
         {/each}
-      {/each}
+      {:else}
+        {#each a.moduli as m (m.id)}
+          <p class="eti">{m.nome || 'Modulo'}</p>
+          {#each m.unita || [] as u (u.id)}
+            {@const x = st.get(u.id)}
+            <button type="button" role="option" aria-selected={s.programma?.unita === u.id} class={'stato-' + x.stato} onclick={() => usa(a, u.id)}>
+              <span class="segno">{x.stato === 'fatta' ? '✓' : x.stato === 'prevista' ? '◷' : x.stato === 'saltata' ? '–' : '○'}</span> {u.titolo}{u.facoltativa ? ' (facoltativa)' : ''}
+            </button>
+          {/each}
+        {/each}
+      {/if}
       {#if a.libere?.length}
         <p class="eti">Attività libere</p>
         {#each a.libere as l (l.id)}<button type="button" role="option" aria-selected={s.programma?.unita === l.id} onclick={() => usa(a, l.id)}><span class="segno">✦</span> {l.titolo}</button>{/each}
@@ -97,6 +128,7 @@
 <style>
   .dal-programma { display: grid; grid-template-columns: auto 1fr auto; gap: var(--s-3); align-items: center; padding: var(--s-3) var(--s-4); border: 1px dashed var(--inchiostro-2); border-radius: var(--r-grande); background: var(--carta); }
   .dal-programma.legata { border-style: solid; border-color: var(--matita-forte); }
+  .dal-programma.is-a3 { border-left: 5px solid var(--mod-col, var(--spot)); }
   .img { width: 52px; height: 52px; }
   .testo { display: grid; gap: 2px; min-width: 0; grid-column: 2; }
   .testo p { margin: 0; }
