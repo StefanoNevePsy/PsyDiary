@@ -12,7 +12,7 @@
  *   3. Distribuisci come app web: "Esegui come: Me", "Chi ha accesso: Chiunque".
  */
 
-var VERSIONE_CUSTODE = '1.1.0';
+var VERSIONE_CUSTODE = '1.2.0';
 var PROP = PropertiesService.getScriptProperties();
 
 // ---- misure: quante operazioni su Drive, cache e proprietà e quanto durano ----
@@ -223,12 +223,108 @@ function hex_(bytes) { return bytes.map(function (b) { return ('0' + ((b + 256) 
 
 // Archivio su Drive, con percorsi tipo "Dati/ragazzi/rluca01.json"
 // Operazioni Drive per un salvataggio normale (con gli identificativi dei file in cache): per ogni
-// file scritto `getFileById` + `setContent`, e basta. Le ricerche per nome (`getFoldersByName`,
-// `getFilesByName`) si fanno solo la prima volta che un file o una cartella viene incontrato.
+// file scritto usa Google Drive API v3 (REST) se disponibile con fallback automatico su DriveApp.
+// Le letture multiple usano `leggiMoltiJSON` con listing per cartella e `UrlFetchApp.fetchAll`.
 function archivioDrive_() {
   var radiceId = prop_('CARTELLA_RADICE') || creaCartella_().getId();
   var cache = cacheServizio_();
   var memoria = {};
+  var gen = generazioneCache_();
+  function chiaveF(p) { return 'f' + gen + ':' + p; }
+
+  // --- Drive API v3 (REST parallelo, con fallback automatico su DriveApp) ---
+  var API_DRIVE = 'https://www.googleapis.com/drive/v3';
+  var API_UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
+  var apiFallita = false, _apiToken = null;
+  function apiAbilitata() {
+    return !apiFallita
+      && typeof ScriptApp !== 'undefined' && typeof ScriptApp.getOAuthToken === 'function'
+      && typeof UrlFetchApp !== 'undefined' && typeof UrlFetchApp.fetch === 'function' && typeof UrlFetchApp.fetchAll === 'function';
+  }
+  function apiToken() { return _apiToken || (_apiToken = ScriptApp.getOAuthToken()); }
+  function apiControllaErrore(res) {
+    var code = res.getResponseCode();
+    if (code === 403 || code === 404) {
+      var txt = '';
+      try { txt = res.getContentText() || ''; } catch (e) { /* ok */ }
+      if (/accessNotConfigured|API has not been used|has not been used in project/i.test(txt)) apiFallita = true;
+    }
+    return code;
+  }
+  function apiCartellaId(percorso, crea) {
+    if (!percorso) return radiceId;
+    var m = memoria['d:' + percorso];
+    if (m && typeof m.getId === 'function') return m.getId();
+    var c = cache.get('d:' + percorso);
+    if (c) return c;
+    var dir = cartella(percorso, !!crea);
+    return dir ? dir.getId() : null;
+  }
+  function apiIdNoto(p) {
+    var m = memoria['f:' + p];
+    if (m === null) return null;
+    if (m && typeof m.getId === 'function') return m.getId();
+    return cache.get(chiaveF(p)) || null;
+  }
+  function apiElencaId(percorso) {
+    var dirId = apiCartellaId(percorso, false);
+    if (!dirId) return {};
+    var out = {}, pageToken = null, tok = apiToken();
+    do {
+      var q = "'" + dirId + "' in parents and trashed = false";
+      var url = API_DRIVE + '/files?q=' + encodeURIComponent(q)
+        + '&fields=' + encodeURIComponent('nextPageToken,files(id,name)')
+        + '&pageSize=1000&supportsAllDrives=true&includeItemsFromAllDrives=true'
+        + (pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : '');
+      var res = op_('driveApiList', function () {
+        return UrlFetchApp.fetch(url, { headers: { Authorization: 'Bearer ' + tok }, muteHttpExceptions: true });
+      });
+      var code = apiControllaErrore(res);
+      if (code < 200 || code >= 300) throw new Error('Drive API list ' + code);
+      var dati = JSON.parse(res.getContentText() || '{}');
+      (dati.files || []).forEach(function (f) {
+        if (f && f.name && f.id) {
+          out[f.name] = f.id;
+          cache.put(chiaveF(percorso ? percorso + '/' + f.name : f.name), f.id, 21600);
+        }
+      });
+      pageToken = dati.nextPageToken || null;
+    } while (pageToken);
+    return out;
+  }
+  function apiScaricaBatch(ids) {
+    if (!ids.length) return [];
+    var tok = apiToken();
+    var reqs = ids.map(function (id) {
+      return {
+        url: API_DRIVE + '/files/' + encodeURIComponent(id) + '?alt=media&supportsAllDrives=true',
+        headers: { Authorization: 'Bearer ' + tok },
+        muteHttpExceptions: true,
+      };
+    });
+    var resps = op_('driveApiBatch', function () { return UrlFetchApp.fetchAll(reqs); });
+    resps.forEach(function (r) { apiControllaErrore(r); });
+    return resps;
+  }
+  function nomiEIdFileImpl(percorso) {
+    if (apiAbilitata()) {
+      try { return apiElencaId(percorso); } catch (e) { /* fallback su DriveApp */ }
+    }
+    var dir = cartella(percorso, false), out = {};
+    if (!dir) return out;
+    var cerca = !!dir.searchFiles;
+    var it = op_('cercaFile', function () { return cerca ? dir.searchFiles('trashed = false') : dir.getFiles(); });
+    while (it.hasNext()) {
+      var f = it.next();
+      if (cerca || !f.isTrashed()) {
+        var nome = f.getName(), id = f.getId();
+        out[nome] = id;
+        cache.put(chiaveF(percorso ? percorso + '/' + nome : nome), id, 21600);
+      }
+    }
+    return out;
+  }
+
   function radice() { return op_('getFolderById', function () { return DriveApp.getFolderById(radiceId); }); }
   function cartella(percorso, crea) {
     if (!percorso) return radice();
@@ -247,12 +343,12 @@ function archivioDrive_() {
   }
   function file(percorso) {
     if (memoria['f:' + percorso] !== undefined) return memoria['f:' + percorso];
-    var id = cache.get('f:' + percorso);
+    var id = cache.get(chiaveF(percorso));
     if (id) {
       // l'identificativo in cache è fidato: niente controllo del cestino (un'operazione Drive in più
       // a ogni file). Se qualcuno butta un file a mano resta la copia in cache: serve svuotaCache.
       try { var f = op_('getFileById', function () { return DriveApp.getFileById(id); }); memoria['f:' + percorso] = f; return f; } catch (e) { /* cercato per nome */ }
-      cache.remove('f:' + percorso);
+      cache.remove(chiaveF(percorso));
     }
     var parti = percorso.split('/'), nome = parti.pop();
     var dir = cartella(parti.join('/'), false), trovato = null;
@@ -263,7 +359,7 @@ function archivioDrive_() {
         return null;
       });
     }
-    if (trovato) cache.put('f:' + percorso, trovato.getId(), 21600);
+    if (trovato) cache.put(chiaveF(percorso), trovato.getId(), 21600);
     memoria['f:' + percorso] = trovato;
     return trovato;
   }
@@ -272,7 +368,7 @@ function archivioDrive_() {
   // I file grandi si spezzano in pezzi da 90 KB; oltre ~2,7 MB si legge da Drive.
   var PEZZO = 90000, MAX_PEZZI = 30;
   // la generazione cambia con svuotaCache(): da lì tutto si rilegge da Drive
-  function chiaveC(p) { return 'c' + generazioneCache_() + ':' + hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, p)).slice(0, 40); }
+  function chiaveC(p) { return 'c' + gen + ':' + hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, p)).slice(0, 40); }
   // undefined: la cache non sa niente; null: il file non c'è; testo: il contenuto
   function daCache(p) {
     if (!daTenere(p)) return undefined;
@@ -307,7 +403,25 @@ function archivioDrive_() {
   // lettura lenta potrebbe rimettere in cache la versione vecchia di un file
   // appena salvato da un'altra persona.
   var inLock = false;
-  function testoDrive(p) { var f = file(p); return f ? op_('leggi', function () { return f.getBlob().getDataAsString('UTF-8'); }) : null; }
+  function testoDrive(p) {
+    if (apiAbilitata()) {
+      var id = apiIdNoto(p);
+      if (id) {
+        try {
+          var res = op_('driveApiLeggi', function () {
+            return UrlFetchApp.fetch(API_DRIVE + '/files/' + encodeURIComponent(id) + '?alt=media&supportsAllDrives=true', {
+              headers: { Authorization: 'Bearer ' + apiToken() }, muteHttpExceptions: true,
+            });
+          });
+          var code = apiControllaErrore(res);
+          if (code >= 200 && code < 300) return res.getContentText('UTF-8');
+          if (code === 404) cache.remove(chiaveF(p));
+        } catch (e) { /* fallback su DriveApp */ }
+      }
+    }
+    var f = file(p);
+    return f ? op_('leggi', function () { return f.getBlob().getDataAsString('UTF-8'); }) : null;
+  }
   function leggiTesto(p) {
     var c = daCache(p);
     if (c !== undefined) return c;
@@ -318,18 +432,181 @@ function archivioDrive_() {
     }
     return testoDrive(p);
   }
+  function scriviTesto(percorso, contenuto, mime, nuovo) {
+    var tipo = mime || 'application/json';
+    if (apiAbilitata()) {
+      try {
+        var id = (nuovo && !cache.get(chiaveF(percorso))) ? null : apiIdNoto(percorso);
+        if (!id && !nuovo) {
+          var fEs = file(percorso);
+          if (fEs) id = fEs.getId();
+        }
+        if (id) {
+          var resU = op_('driveApiScrivi', function () {
+            return UrlFetchApp.fetch(API_UPLOAD + '/files/' + encodeURIComponent(id) + '?uploadType=media&supportsAllDrives=true', {
+              method: 'patch',
+              contentType: tipo,
+              headers: { Authorization: 'Bearer ' + apiToken() },
+              payload: contenuto,
+              muteHttpExceptions: true,
+            });
+          });
+          var codeU = apiControllaErrore(resU);
+          if (codeU >= 200 && codeU < 300) {
+            inCache(percorso, contenuto);
+            return;
+          }
+        } else {
+          var partiApi = percorso.split('/'), nomeApi = partiApi.pop();
+          var dirId = apiCartellaId(partiApi.join('/'), true);
+          if (dirId) {
+            var boundary = 'psy_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+            var corpo = '--' + boundary + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'
+              + JSON.stringify({ name: nomeApi, parents: [dirId] })
+              + '\r\n--' + boundary + '\r\nContent-Type: ' + tipo + '; charset=UTF-8\r\n\r\n'
+              + contenuto + '\r\n--' + boundary + '--';
+            var resC = op_('driveApiScrivi', function () {
+              return UrlFetchApp.fetch(API_UPLOAD + '/files?uploadType=multipart&fields=id&supportsAllDrives=true', {
+                method: 'post',
+                contentType: 'multipart/related; boundary=' + boundary,
+                headers: { Authorization: 'Bearer ' + apiToken() },
+                payload: corpo,
+                muteHttpExceptions: true,
+              });
+            });
+            var codeC = apiControllaErrore(resC);
+            if (codeC >= 200 && codeC < 300) {
+              var creato = JSON.parse(resC.getContentText('UTF-8') || '{}');
+              if (creato && creato.id) {
+                cache.put(chiaveF(percorso), creato.id, 21600);
+                delete memoria['f:' + percorso];
+                inCache(percorso, contenuto);
+                return;
+              }
+            }
+          }
+        }
+      } catch (e) { /* fallback su DriveApp */ }
+    }
+    var f = (nuovo && !cache.get(chiaveF(percorso))) ? null : file(percorso);
+    if (f) { op_('setContent', function () { f.setContent(contenuto); }); inCache(percorso, contenuto); return; }
+    var parti = percorso.split('/'), nome = parti.pop();
+    var dir = cartella(parti.join('/'), true);
+    var nuovoF = op_('createFile', function () { return dir.createFile(nome, contenuto, tipo); });
+    cache.put(chiaveF(percorso), nuovoF.getId(), 21600);
+    memoria['f:' + percorso] = nuovoF;
+    inCache(percorso, contenuto);
+  }
+  function eliminaSubito(percorso) {
+    if (apiAbilitata()) {
+      var id = apiIdNoto(percorso);
+      if (id) {
+        try {
+          var resD = op_('driveApiElimina', function () {
+            return UrlFetchApp.fetch(API_DRIVE + '/files/' + encodeURIComponent(id) + '?supportsAllDrives=true', {
+              method: 'patch',
+              contentType: 'application/json; charset=UTF-8',
+              headers: { Authorization: 'Bearer ' + apiToken() },
+              payload: JSON.stringify({ trashed: true }),
+              muteHttpExceptions: true,
+            });
+          });
+          var codeD = apiControllaErrore(resD);
+          if ((codeD >= 200 && codeD < 300) || codeD === 404) {
+            cache.remove(chiaveF(percorso));
+            memoria['f:' + percorso] = null;
+            inCache(percorso, null);
+            return;
+          }
+        } catch (e) { /* fallback su DriveApp */ }
+      }
+    }
+    var f = file(percorso);
+    if (!f) return;
+    op_('setTrashed', function () { return f.setTrashed(true); });
+    cache.remove(chiaveF(percorso));
+    memoria['f:' + percorso] = null;
+    inCache(percorso, null);
+  }
   return {
     leggiJSON: function (p) { var t = leggiTesto(p); return t ? JSON.parse(t) : null; },
-    scriviJSON: function (p, o) {
-      var testo = JSON.stringify(o), f = file(p);
-      if (f) { op_('setContent', function () { f.setContent(testo); }); inCache(p, testo); return; }
-      var parti = p.split('/'), nome = parti.pop();
-      var dir = cartella(parti.join('/'), true);
-      var nuovo = op_('createFile', function () { return dir.createFile(nome, testo, 'application/json'); });
-      cache.put('f:' + p, nuovo.getId(), 21600);
-      memoria['f:' + p] = nuovo;
-      inCache(p, testo);
+    leggiMoltiJSON: function (percorsi) {
+      var out = {}, miss = [], visti = {};
+      (percorsi || []).forEach(function (p) {
+        if (!p || visti[p]) return;
+        visti[p] = true;
+        var c = daCache(p);
+        if (c !== undefined) { out[p] = (c === null ? null : JSON.parse(c)); return; }
+        miss.push(p);
+      });
+      if (miss.length >= 2 && apiAbilitata()) {
+        try {
+          var idPerPercorso = {}, daCercare = [];
+          miss.forEach(function (p) {
+            var id = cache.get(chiaveF(p));
+            if (id) idPerPercorso[p] = id;
+            else daCercare.push(p);
+          });
+          var perDir = {};
+          daCercare.forEach(function (p) {
+            var parti = p.split('/'), nome = parti.pop(), dirP = parti.join('/');
+            (perDir[dirP] = perDir[dirP] || []).push({ p: p, nome: nome });
+          });
+          Object.keys(perDir).forEach(function (dirP) {
+            if (perDir[dirP].length >= 2) {
+              var mappa = nomiEIdFileImpl(dirP);
+              perDir[dirP].forEach(function (x) { if (mappa[x.nome]) idPerPercorso[x.p] = mappa[x.nome]; });
+            }
+          });
+          var pronti = Object.keys(idPerPercorso);
+          if (pronti.length >= 2) {
+            var lock = !inLock ? LockService.getScriptLock() : null;
+            var presoLock = inLock || (lock && lock.tryLock(0));
+            try {
+              for (var i = 0; i < pronti.length; i += 15) {
+                var blocco = pronti.slice(i, i + 15);
+                var resps = apiScaricaBatch(blocco.map(function (p) { return idPerPercorso[p]; }));
+                blocco.forEach(function (p, j) {
+                  var r = resps[j];
+                  if (r && r.getResponseCode() >= 200 && r.getResponseCode() < 300) {
+                    var txt = r.getContentText('UTF-8');
+                    try {
+                      out[p] = txt ? JSON.parse(txt) : null;
+                      if (presoLock) inCache(p, txt);
+                    } catch (e) { /* fallback singolo sotto */ }
+                  }
+                });
+              }
+            } finally {
+              if (!inLock && presoLock && lock) lock.releaseLock();
+            }
+          }
+        } catch (e) { /* fallback sui rimanenti */ }
+      }
+      miss.forEach(function (p) {
+        if (!(p in out)) out[p] = this.leggiJSON(p);
+      }, this);
+      return out;
     },
+    scriviJSON: function (p, o, opz) {
+      scriviTesto(p, JSON.stringify(o), 'application/json', opz && opz.nuovo);
+    },
+    eliminaSubito: eliminaSubito,
+    nomiFile: function (percorso) {
+      if (apiAbilitata()) {
+        try { return Object.keys(apiElencaId(percorso)); } catch (e) { /* fallback su DriveApp */ }
+      }
+      var dir = cartella(percorso, false), out = [];
+      if (!dir) return out;
+      var cerca = !!dir.searchFiles;
+      var it = op_('cercaFile', function () { return cerca ? dir.searchFiles('trashed = false') : dir.getFiles(); });
+      while (it.hasNext()) {
+        var f = it.next();
+        if (cerca || !f.isTrashed()) out.push(f.getName());
+      }
+      return out;
+    },
+    nomiEIdFile: nomiEIdFileImpl,
     esiste: function (p) { var c = daCache(p); return c !== undefined ? c !== null : !!file(p); },
     conLock: function (fn) {
       var lock = LockService.getScriptLock();
@@ -400,8 +677,9 @@ function risveglio() {
   var ora = Number(Utilities.formatDate(new Date(), 'Europe/Rome', 'H'));
   if (ora < 7 || ora >= 21) return;
   var a = archivioDrive_();
-  ['_config/accessi.json', '_config/cifratura.json', '_config/dispositivi.json', '_config/stato.json', '_config/pazienti.json']
-    .forEach(function (p) { try { a.leggiJSON(p); } catch (e) { /* al prossimo giro */ } });
+  try {
+    a.leggiMoltiJSON(['_config/accessi.json', '_config/cifratura.json', '_config/dispositivi.json', '_config/stato.json', '_config/pazienti.json']);
+  } catch (e) { /* al prossimo giro */ }
   // lo stato in cache (accessi, chiave, dispositivi…): se è scaduto o sparito si rifà, così la prima richiesta è già veloce
   try { custode_().riscalda(); } catch (e) { /* al prossimo giro */ }
   // accessi scaduti: le chiavi dei loro dispositivi si revocano (scrive solo se ce n'è)

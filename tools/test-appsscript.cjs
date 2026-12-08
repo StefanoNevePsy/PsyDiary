@@ -27,6 +27,7 @@ const conSegno = (buf) => Array.from(buf).map((b) => (b > 127 ? b - 256 : b));
 function nuovoFile(nome, contenuto) {
   const x = { _tipo: 'file', _id: 'id' + ++contatore, _nome: nome, _testo: contenuto, _cestino: false,
     getId: () => x._id, getName: () => x._nome, isTrashed: () => { conta('isTrashed'); return x._cestino; },
+    setTrashed: (v) => { conta('setTrashed'); x._cestino = !!v; },
     getBlob: () => { lettureDrive++; conta('leggi'); return { getDataAsString: () => x._testo }; }, setContent: (t) => { conta('setContent'); x._testo = t; } };
   tutti[x._id] = x; return x;
 }
@@ -47,6 +48,8 @@ let lucchettoAltrui = false;   // un'altra persona sta salvando
 let chiamateGoogle = 0;
 const chiamateFirestore = [];   // le richieste REST verso Firestore (corsia veloce)
 let firestoreRisposta = null;
+let driveApiAttiva = false, driveApiDisabilitataErrore = false, driveApiPageSizeMax = 1000;
+const chiamateDriveApi = [];
 const adesso = Math.floor(Date.now() / 1000);
 function tokeninfo(t) {
   t = t.split('#')[0];   // i token veri sono lunghi: qui un'imbottitura dopo #
@@ -85,6 +88,76 @@ const ctx = {
   ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (t) => ({ _t: t, setMimeType() { return this; } }) },
   Logger: { log: () => {} },
 };
+function gestisciDriveApi(url, opz = {}) {
+  chiamateDriveApi.push({ url, method: (opz.method || 'get').toLowerCase(), opz });
+  if (driveApiDisabilitataErrore) {
+    return {
+      getResponseCode: () => 403,
+      getContentText: () => JSON.stringify({ error: { errors: [{ reason: 'accessNotConfigured' }], message: 'Google Drive API has not been used in project before or it is disabled.' } }),
+    };
+  }
+  const u = new URL(url);
+  const method = (opz.method || 'get').toLowerCase();
+  if (u.origin === 'https://www.googleapis.com' && u.pathname === '/drive/v3/files' && method === 'get') {
+    const q = u.searchParams.get('q') || '';
+    const mParent = /'([^']+)' in parents/.exec(q);
+    const dir = mParent && tutti[mParent[1]];
+    if (!dir || dir._tipo !== 'cartella') return { getResponseCode: () => 404, getContentText: () => '{}' };
+    const attivi = dir._file.filter((f) => !f._cestino).map((f) => ({ id: f._id, name: f._nome }));
+    const offset = Number(u.searchParams.get('pageToken') || 0);
+    const limit = Math.min(Number(u.searchParams.get('pageSize') || 1000), driveApiPageSizeMax);
+    const fetta = attivi.slice(offset, offset + limit);
+    const next = offset + limit < attivi.length ? String(offset + limit) : undefined;
+    return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ files: fetta, nextPageToken: next }) };
+  }
+  const mFile = /^\/drive\/v3\/files\/([^/]+)$/.exec(u.pathname);
+  if (mFile) {
+    const id = decodeURIComponent(mFile[1]);
+    const x = tutti[id];
+    if (method === 'get' && u.searchParams.get('alt') === 'media') {
+      if (!x || x._tipo !== 'file' || x._cestino) return { getResponseCode: () => 404, getContentText: () => '{}' };
+      lettureDrive++;
+      return { getResponseCode: () => 200, getContentText: () => x._testo };
+    }
+    if (method === 'patch') {
+      if (!x || x._tipo !== 'file') return { getResponseCode: () => 404, getContentText: () => '{}' };
+      const body = JSON.parse(opz.payload || '{}');
+      if (body.trashed === true) x._cestino = true;
+      return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ id: x._id }) };
+    }
+  }
+  const mUploadPatch = /^\/upload\/drive\/v3\/files\/([^/]+)$/.exec(u.pathname);
+  if (mUploadPatch && method === 'patch') {
+    const id = decodeURIComponent(mUploadPatch[1]);
+    const x = tutti[id];
+    if (!x || x._tipo !== 'file' || x._cestino) return { getResponseCode: () => 404, getContentText: () => '{}' };
+    x._testo = opz.payload;
+    return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ id: x._id }) };
+  }
+  if (u.pathname === '/upload/drive/v3/files' && method === 'post') {
+    const ct = opz.contentType || '';
+    const mBound = /boundary=([^\s;]+)/.exec(ct);
+    const parts = mBound ? String(opz.payload || '').split('--' + mBound[1]) : [];
+    const metaRaw = (parts[1] || '').split(/\r?\n\r?\n/).slice(1).join('\r\n\r\n').trim();
+    const contentRaw = (parts[2] || '').split(/\r?\n\r?\n/).slice(1).join('\r\n\r\n').replace(/\r?\n$/, '');
+    const meta = JSON.parse(metaRaw);
+    const dir = tutti[meta.parents[0]];
+    const nf = nuovoFile(meta.name, contentRaw);
+    dir._file.push(nf);
+    return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ id: nf._id }) };
+  }
+  return { getResponseCode: () => 400, getContentText: () => '{}' };
+}
+const origFetch = ctx.UrlFetchApp.fetch;
+ctx.UrlFetchApp.fetch = (url, opz) => {
+  if (/^https:\/\/(www\.)?googleapis\.com\/(upload\/)?drive\/v3\//.test(url)) return gestisciDriveApi(url, opz);
+  return origFetch(url, opz);
+};
+Object.defineProperty(ctx.UrlFetchApp, 'fetchAll', {
+  configurable: true,
+  enumerable: true,
+  get: () => (driveApiAttiva ? (reqs) => reqs.map((r) => gestisciDriveApi(r.url, r)) : undefined),
+});
 execFileSync(process.execPath, [path.join(__dirname, 'componi-custode.cjs')], { env: { ...process.env, GOOGLE_CLIENT_ID: CLIENT_ID }, stdio: 'ignore' });
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../custode-pronto/custode-completo.gs'), 'utf8'), ctx);
@@ -335,6 +408,86 @@ emailSessione = 'stefano@aula.it';
   ok(!prop.FIREBASE_PROJECT_ID && chiama('stefano@aula.it', 'io').dati.funzioni.indexOf('veloce') < 0, 'disattivaFirebase: si torna al custode di sempre');
   const n3 = chiamateFirestore.length; ctx.risveglio();
   ok(chiamateFirestore.length === n3, 'e il risveglio non chiama più Firestore');
+}
+
+// ---- Google Drive API v3 (REST + batch) e fallback automatico su DriveApp ----
+{
+  const nuovaEsecuzione = () => vm.runInContext('_custode = null;', ctx);
+  const A = () => vm.runInContext('archivioDrive_()', ctx);
+  driveApiAttiva = true;
+  driveApiDisabilitataErrore = false;
+  chiamateDriveApi.length = 0;
+
+  // 1. Scrittura nuovo file (POST multipart) e aggiornamento (PATCH media) + lettura singola (?alt=media)
+  nuovaEsecuzione(); azzeraOp(); Object.keys(cache).forEach((k) => delete cache[k]);
+  A().scriviJSON('Dati/batch_test/f0.json', { v: 1 }, { nuovo: true });
+  ok(chiamateDriveApi.some((x) => x.method === 'post' && /\/upload\/drive\/v3\/files\?uploadType=multipart&fields=id&supportsAllDrives=true/.test(x.url)),
+    'Drive API v3: crea nuovo file con POST multipart e supportsAllDrives=true');
+  nuovaEsecuzione();
+  A().scriviJSON('Dati/batch_test/f0.json', { v: 2 });
+  ok(chiamateDriveApi.some((x) => x.method === 'patch' && /\/upload\/drive\/v3\/files\/[^?]+\?uploadType=media&supportsAllDrives=true/.test(x.url)),
+    'Drive API v3: aggiorna file esistente con PATCH uploadType=media');
+  // Svuota la cache dei contenuti ma tieni gli ID file (chiave f<gen>:...)
+  Object.keys(cache).filter((k) => /^c/.test(k)).forEach((k) => delete cache[k]);
+  chiamateDriveApi.length = 0; azzeraOp();
+  ok(A().leggiJSON('Dati/batch_test/f0.json').v === 2 && chiamateDriveApi.some((x) => x.method === 'get' && /\?alt=media&supportsAllDrives=true/.test(x.url)) && !op.leggi,
+    'Drive API v3: testoDrive legge file singolo via ?alt=media senza DriveApp.getBlob');
+
+  // 2. nomiEIdFile e nomiFile con paginazione (nextPageToken)
+  for (let i = 1; i <= 18; i++) A().scriviJSON(`Dati/batch_test/p${i}.json`, { n: i }, { nuovo: true });
+  Object.keys(cache).filter((k) => /^f/.test(k) || /^c/.test(k)).forEach((k) => delete cache[k]);
+  chiamateDriveApi.length = 0;
+  driveApiPageSizeMax = 7;
+  const mappa = A().nomiEIdFile('Dati/batch_test');
+  const nomi = A().nomiFile('Dati/batch_test');
+  driveApiPageSizeMax = 1000;
+  ok(Object.keys(mappa).length === 19 && nomi.length === 19 && chiamateDriveApi.filter((x) => /pageToken=/.test(x.url)).length >= 2,
+    'Drive API v3: nomiEIdFile e nomiFile paginati via REST (pageSize=1000, nextPageToken)');
+  ok(Object.keys(cache).some((k) => k.endsWith(':Dati/batch_test/p18.json')),
+    'Drive API v3: nomiEIdFile popola la cache degli ID file');
+
+  // 3. leggiMoltiJSON per >= 2 file non in cache: 1 listing REST + fetchAll a blocchi da 15
+  Object.keys(cache).filter((k) => /^f/.test(k) || /^c/.test(k)).forEach((k) => delete cache[k]);
+  chiamateDriveApi.length = 0; azzeraOp();
+  const percorsi = [];
+  for (let i = 1; i <= 18; i++) percorsi.push(`Dati/batch_test/p${i}.json`);
+  const letti = A().leggiMoltiJSON(percorsi);
+  const listings = chiamateDriveApi.filter((x) => x.method === 'get' && /\/drive\/v3\/files\?q=/.test(x.url));
+  const altMedia = chiamateDriveApi.filter((x) => x.method === 'get' && /\?alt=media/.test(x.url));
+  ok(percorsi.every((p) => letti[p] && letti[p].n === Number(/p(\d+)\.json/.exec(p)[1])),
+    'Drive API v3: leggiMoltiJSON legge correttamente 18 file in blocco (2 chunk: 15 + 3)');
+  ok(listings.length === 1 && altMedia.length === 18 && !op.leggi,
+    'Drive API v3: leggiMoltiJSON usa 1 solo listing REST e 18 fetchAll senza DriveApp.getBlob');
+
+  // 4. leggiMoltiJSON rispetta il lock prima di popolare la cache
+  Object.keys(cache).filter((k) => /^c/.test(k)).forEach((k) => delete cache[k]);
+  lucchettoAltrui = true;
+  const lettiLock = A().leggiMoltiJSON(['Dati/batch_test/p1.json', 'Dati/batch_test/p2.json']);
+  lucchettoAltrui = false;
+  ok(lettiLock['Dati/batch_test/p1.json'].n === 1 && !Object.keys(cache).some((k) => /^c/.test(k)),
+    'Drive API v3: leggiMoltiJSON non popola la cache dei contenuti se il lock è occupato');
+
+  // 5. eliminaSubito via PATCH { trashed: true }
+  chiamateDriveApi.length = 0;
+  A().eliminaSubito('Dati/batch_test/p18.json');
+  ok(chiamateDriveApi.some((x) => x.method === 'patch' && /\/drive\/v3\/files\/[^?]+\?supportsAllDrives=true/.test(x.url) && x.opz.payload === '{"trashed":true}'),
+    'Drive API v3: eliminaSubito cestina con PATCH { trashed: true }');
+  ok(A().leggiJSON('Dati/batch_test/p18.json') === null, 'Drive API v3: file cestinato risulta assente');
+
+  // 6. Fallback automatico su DriveApp se Drive API risponde 403 accessNotConfigured
+  Object.keys(cache).filter((k) => /^f/.test(k) || /^c/.test(k)).forEach((k) => delete cache[k]);
+  driveApiDisabilitataErrore = true;
+  const archFallback = A();
+  azzeraOp();
+  const resFb = archFallback.leggiMoltiJSON(['Dati/batch_test/p1.json', 'Dati/batch_test/p2.json']);
+  ok(resFb['Dati/batch_test/p1.json'].n === 1 && resFb['Dati/batch_test/p2.json'].n === 2 && op.leggi === 2,
+    'Drive API v3: fallback automatico su DriveApp quando API restituisce 403 accessNotConfigured');
+  chiamateDriveApi.length = 0;
+  archFallback.scriviJSON('Dati/batch_test/fb.json', { ok: true }, { nuovo: true });
+  ok(chiamateDriveApi.length === 0 && op.createFile === 1,
+    'Drive API v3: dopo apiFallita = true non richiama più Drive API nella stessa esecuzione');
+  driveApiDisabilitataErrore = false;
+  driveApiAttiva = false;
 }
 
 console.log(`\n${n - f}/${n} superati`);

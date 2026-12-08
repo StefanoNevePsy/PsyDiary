@@ -604,6 +604,68 @@ ok(chiama('giulia@aula.it', 'io').errore === 'non-autorizzato', 'e lei non entra
   fs.rmSync(d6, { recursive: true, force: true });
 }
 
+// ---- chiamate batch A0.leggiMoltiJSON in core.js ----
+{
+  const PD = require('../custode/core.js');
+  const d7 = fs.mkdtempSync(path.join(os.tmpdir(), 'psy-batch-'));
+  const { archivioSuDisco } = require('./custode-locale.cjs');
+  const base = archivioSuDisco(d7);
+  let chiamateBatch = [], chiamateSingole = [];
+  const custBatch = PD.creaCustode({
+    archivio: {
+      leggiJSON: (p) => { chiamateSingole.push(p); return base.leggiJSON(p); },
+      leggiMoltiJSON: (ps) => {
+        chiamateBatch.push(ps.slice());
+        const out = {};
+        ps.forEach((p) => { out[p] = base.leggiJSON(p); });
+        return out;
+      },
+      scriviJSON: base.scriviJSON,
+      esiste: base.esiste,
+      conLock: base.conLock,
+    },
+    verificaToken: (t) => ({ email: t.slice(4).toLowerCase(), nome: t.slice(4) }),
+    proprietario: () => 'stefano@aula.it',
+    ora: () => '2026-12-08T12:00:00.000Z',
+  });
+  const chB = (email, azione, dati) => custBatch.gestisci({ v: 1, token: 'dev:' + email, azione, dati });
+  chB('stefano@aula.it', 'cifratura.imposta', { cifratura });
+  chB('stefano@aula.it', 'accessi.salva', {
+    accessi: { utenti: { 'giulia@aula.it': { nome: 'Giulia', ruolo: 'tirocinante', ragazzi: ['rb1'] } } },
+    versioneBase: 0,
+  });
+  chB('stefano@aula.it', 'sync', {
+    invii: [
+      voce('rb1', 'ragazzo', 'aula'), voce('rb1s', 'scheda', 'r:rb1'),
+      voce('rb2', 'ragazzo', 'aula'), voce('rb2s', 'scheda', 'r:rb2'),
+      voce('rb3', 'ragazzo', 'aula'), voce('rb3s', 'scheda', 'r:rb3'),
+    ],
+  });
+  chiamateBatch = []; chiamateSingole = [];
+  const sb = chB('stefano@aula.it', 'sync', { cursori: {} });
+  ok(sb.ok && sb.dati.voci.length === 6, 'batch: sync riceve tutte le 6 voci su 4 ambiti');
+  ok(chiamateBatch.some((ps) => ps.includes('Dati/aula.json') && ps.includes('Dati/ragazzi/rb1.json') && ps.includes('Dati/ragazzi/rb2.json') && ps.includes('Dati/ragazzi/rb3.json')),
+    'batch: sync usa A0.leggiMoltiJSON per leggere i 4 ambiti in un colpo');
+  chiamateBatch = [];
+  const sg = chB('giulia@aula.it', 'sync', { cursori: {} });
+  ok(sg.ok && sg.dati.voci.some((v) => v.id === 'rb1s') && !sg.dati.voci.some((v) => v.id === 'rb2s'),
+    'batch: i permessi per ambito restano rispettati anche con leggiMoltiJSON');
+  chiamateBatch = [];
+  const eb = chB('stefano@aula.it', 'esporta.ambiti', { ambiti: ['r:rb1', 'r:rb2', 'r:rb3'] });
+  ok(eb.ok && eb.dati.voci.length === 3 && chiamateBatch.some((ps) => ps.length === 3),
+    'batch: esporta.ambiti usa A0.leggiMoltiJSON per più ambiti');
+  // fallback senza A0.leggiMoltiJSON
+  const custNoBatch = PD.creaCustode({
+    archivio: { leggiJSON: base.leggiJSON, scriviJSON: base.scriviJSON, esiste: base.esiste, conLock: base.conLock },
+    verificaToken: (t) => ({ email: t.slice(4).toLowerCase(), nome: t.slice(4) }),
+    proprietario: () => 'stefano@aula.it',
+    ora: () => '2026-12-08T12:00:00.000Z',
+  });
+  const nb = custNoBatch.gestisci({ v: 1, token: 'dev:stefano@aula.it', azione: 'sync', dati: { cursori: {} } });
+  ok(nb.ok && nb.dati.voci.length === 6, 'batch: fallback automatico su leggiJSON se A0.leggiMoltiJSON manca');
+  fs.rmSync(d7, { recursive: true, force: true });
+}
+
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(`\n${n - falliti}/${n} superati`);
 process.exit(falliti ? 1 : 0);

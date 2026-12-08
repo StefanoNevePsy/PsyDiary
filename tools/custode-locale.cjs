@@ -21,6 +21,11 @@ function archivioSuDisco(dir) {
   const p = (x) => path.join(dir, x);
   return {
     leggiJSON: (x) => (fs.existsSync(p(x)) ? JSON.parse(fs.readFileSync(p(x), 'utf8')) : null),
+    leggiMoltiJSON: (xs) => {
+      const out = {};
+      (xs || []).forEach((x) => { out[x] = fs.existsSync(p(x)) ? JSON.parse(fs.readFileSync(p(x), 'utf8')) : null; });
+      return out;
+    },
     scriviJSON: (x, o) => { fs.mkdirSync(path.dirname(p(x)), { recursive: true }); fs.writeFileSync(p(x), JSON.stringify(o)); },
     esiste: (x) => fs.existsSync(p(x)),
     conLock: (fn) => fn(),   // un solo processo, richieste in fila
@@ -58,6 +63,11 @@ function creaLocale(dir, opz = {}) {
   const conta = { letture: 0, scritture: 0, file: [], scritti: [] };
   const archivio = { ...base,
     leggiJSON: (x) => { conta.letture++; conta.file.push(x); return base.leggiJSON(x); },
+    leggiMoltiJSON: (xs) => {
+      const out = {};
+      (xs || []).forEach((x) => { conta.letture++; conta.file.push(x); out[x] = base.leggiJSON(x); });
+      return out;
+    },
     scriviJSON: (x, o) => { if (conta.guastoSu && x.includes(conta.guastoSu)) throw new Error('guasto di prova su ' + x); conta.scritture++; conta.scritti.push(x); return base.scriviJSON(x, o); },
   };
   const cache = opz.cache === false ? undefined : opz.cache || cacheInMemoria();

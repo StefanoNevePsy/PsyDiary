@@ -173,6 +173,11 @@ var PD = (function () {
       try { return A0.leggiJSON(p); }
       finally { if (fasi) { var ms = Date.now() - t; fasi.letture += ms; fasi.nLetture++; segnaFile('L', p, ms); } }
     }
+    function lettiMolti(ps) {
+      var t = Date.now();
+      try { return A0.leggiMoltiJSON(ps); }
+      finally { if (fasi) { var ms = Date.now() - t; fasi.letture += ms; fasi.nLetture += ps.length; segnaFile('B', ps.length + 'file', ms); } }
+    }
     function scritto(p, o) {
       var t = Date.now();
       try { A0.scriviJSON(p, o); }
@@ -241,7 +246,9 @@ var PD = (function () {
     function recupera(d) {
       d = d || { rev: 0, ambiti: {} };
       var v = { rev: d.rev || 0, ambiti: copia(d.ambiti), sporco: copia(d.sporco) };
-      Object.keys(v.sporco).forEach(function (a) {
+      var sporchi = Object.keys(v.sporco);
+      if (sporchi.length >= 2) A.leggiMoltiJSON(sporchi.map(P.ambito));
+      sporchi.forEach(function (a) {
         var f = A.leggiJSON(P.ambito(a));
         if (f && typeof f.rev === 'number') {
           if (!(v.ambiti[a] >= f.rev)) v.ambiti[a] = f.rev;
@@ -262,6 +269,7 @@ var PD = (function () {
     function scriviStatoCache() {
       if (!CA) return;
       var v = vivoInLock();
+      A.leggiMoltiJSON([P.accessi, P.cifratura, P.dispositivi, P.pazienti]);
       var o = { v: 1, accessi: A.leggiJSON(P.accessi), cifratura: A.leggiJSON(P.cifratura), dispositivi: A.leggiJSON(P.dispositivi),
         pazienti: A.leggiJSON(P.pazienti), stato: { schema: SCHEMA, rev: v.rev, ambiti: v.ambiti, sporco: v.sporco } };
       try { CA.put(CHIAVE_STATO, JSON.stringify(o), TTL_STATO); } catch (e) { try { CA.remove(CHIAVE_STATO); } catch (x) { /* solo una comodità */ } }
@@ -291,6 +299,33 @@ var PD = (function () {
         if (inLock && lockSnap && DI_STATO[p] && p !== P.stato) return valoreDi(lockSnap, p);
         memoria[p] = letto(p);
         return memoria[p];
+      },
+      leggiMoltiJSON: function (percorsi) {
+        var out = {}, daLeggere = [], visti = {};
+        (percorsi || []).forEach(function (p) {
+          if (!p || visti[p]) return;
+          visti[p] = true;
+          if (p.indexOf('Immagini/') !== 0) {
+            if (!inLock && DI_STATO[p]) { var s = statoRapido(); if (s) { out[p] = valoreDi(s, p); return; } }
+            if (Object.prototype.hasOwnProperty.call(memoria, p)) { out[p] = memoria[p]; return; }
+            if (inLock && lockSnap && DI_STATO[p] && p !== P.stato) { out[p] = valoreDi(lockSnap, p); return; }
+          }
+          daLeggere.push(p);
+        });
+        if (daLeggere.length >= 2 && typeof A0.leggiMoltiJSON === 'function') {
+          var letti = lettiMolti(daLeggere) || {};
+          daLeggere.forEach(function (p) {
+            if (Object.prototype.hasOwnProperty.call(letti, p)) {
+              out[p] = letti[p];
+              if (p.indexOf('Immagini/') !== 0) memoria[p] = letti[p];
+            } else {
+              out[p] = A.leggiJSON(p);
+            }
+          });
+        } else {
+          daLeggere.forEach(function (p) { out[p] = A.leggiJSON(p); });
+        }
+        return out;
       },
       scriviJSON: function (p, o) {
         if (p === P.accessi || p === P.pazienti) specchioDaFare = true;   // la copia per Firestore va riallineata
@@ -836,16 +871,20 @@ var PD = (function () {
       }
       // cosa è cambiato da quando il dispositivo ha guardato l'ultima volta
       var cursori = oggettoV(d.cursori || {}, 'cursori');
-      var stato = leggiStato(), visibili = [], cambi = [];
+      var stato = leggiStato(), visibili = [], cambi = [], daLeggere = [];
       Object.keys(stato.ambiti).forEach(function (a) {
         if (!vedeAmbito(u, a)) return;
         visibili.push(a);
         var noto = typeof cursori[a] === 'number' ? cursori[a] : -1;
         if (stato.ambiti[a] <= noto) return;
-        var f = leggiAmbito(a);
+        daLeggere.push({ a: a, noto: noto });
+      });
+      if (daLeggere.length >= 2) A.leggiMoltiJSON(daLeggere.map(function (x) { return P.ambito(x.a); }));
+      daLeggere.forEach(function (x) {
+        var f = leggiAmbito(x.a);
         Object.keys(f.voci).forEach(function (id) {
           var r = f.voci[id];
-          if (r.rev > noto) cambi.push(Object.assign({ ambito: a }, pubblica(r)));
+          if (r.rev > x.noto) cambi.push(Object.assign({ ambito: x.a }, pubblica(r)));
         });
       });
       var pazienti = {}, gruppi = {}, programmi = {};
@@ -971,6 +1010,7 @@ var PD = (function () {
     azioni['esporta.ambiti'] = function (u, d) {
       richiedi(!!u.proprietario, 'L\'esportazione completa la fa solo chi ospita il custode.');
       var ambiti = listaV(d.ambiti, 40, 'ambiti').map(function (a) { return idV(a, RE.ambito, 'ambito'); });
+      if (ambiti.length >= 2) A.leggiMoltiJSON(ambiti.map(P.ambito));
       var voci = [];
       ambiti.forEach(function (a) {
         var f = leggiAmbito(a);
