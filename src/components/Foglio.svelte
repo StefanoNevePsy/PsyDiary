@@ -5,7 +5,7 @@
   import { T, M } from '../lib/parole.svelte.js';
   // Il foglio di una seduta: piano, com'è andata, i ragazzi, la prossima volta.
   import {
-    dati, gruppo, ragazzo, nomeBreve, nomeCompleto, partecipante, TIPI, titoloSeduta, statoSeduta, partecipantiSeduta, presente,
+    dati, gruppo, tipoGruppo, hrefGruppo, ragazzo, nomeBreve, nomeCompleto, partecipante, TIPI, etichettaSeduta, titoloSeduta, statoSeduta, partecipantiSeduta, presente,
     aggiornaSeduta, dallaVoltaScorsa, sospesiDi, usaSospeso, aggiungiVoce, successiva, puoModificare, puoGestire, salva, io,
   } from '../lib/dati.svelte.js';
   import { lunga, fineOra, oggi, relativa, breve } from '../lib/date.js';
@@ -234,12 +234,12 @@
     <p class="eti meta-riga">
       {dataTitolo} ·
       {#if puoGestire() || !laSerie}<button type="button" class="orario link" title="Cambia data, ora e durata" onclick={iniziaSposta}>{oraTesto(s.ora)}–{oraTesto(fineOra(s.ora, s.durata))}</button>{:else}{oraTesto(s.ora)}–{oraTesto(fineOra(s.ora, s.durata))}{/if}
-      · {TIPI[s.tipo].breve}
+      · {etichettaSeduta(s).breve}
       {#if statoS === 'da-scrivere'}<span class="badge-stato da-scrivere">Resoconto da scrivere</span>{/if}
       {#if statoS === 'oggi'}<span class="badge-stato">Oggi</span>{/if}
     </p>
     <h2 id="titolo-seduta" class="display">
-      {#if g}<a href={'#/gruppo/' + g.id}>{g.nome}</a>{:else if r}<a href={'#/ragazzo/' + r.id}>{titoloSeduta(s)}</a>{/if}
+      {#if g}<a href={hrefGruppo(g)}>{g.nome}</a>{:else if r}<a href={'#/ragazzo/' + r.id}>{titoloSeduta(s)}</a>{/if}
     </h2>
     {#if g && g.tema}<p class="tema sotto">{g.tema}</p>{/if}
     {#if s.tipo === 'genitori' || s.tipo === 'conoscenza'}
@@ -365,7 +365,7 @@
           </div>
         {/if}
         {#if !persone.length && !altri.length}
-          <p class="sotto piccolo">Nessuno nel gruppo: aggiungi i partecipanti dalla <a href={'#/gruppo/' + s.gruppoId}>pagina del gruppo</a>.</p>
+          <p class="sotto piccolo">Nessuno {g && tipoGruppo(g) === 'classe' ? 'nella classe' : 'nel gruppo'}: aggiungi i partecipanti dalla <a href={g ? hrefGruppo(g) : '#/gruppo/' + s.gruppoId}>{g && tipoGruppo(g) === 'classe' ? 'pagina della classe' : 'pagina del gruppo'}</a>.</p>
         {/if}
         {#if persone.some((p) => !presente(s, p.id))}
           <p class="sotto piccolo assenti">Assenti: {persone.filter((p) => !presente(s, p.id)).map((p) => p.breve).join(', ')}</p>

@@ -1,35 +1,43 @@
 <script>
-  import { gruppiVisibili, membriAl, ragazzo, nomeBreve, puoGestire, creaGruppo, sedutePeriodo, storicoGruppo, tipoGruppo, accessoGruppo, TIPI_GRUPPO } from '../lib/dati.svelte.js';
+  import { gruppiVisibili, membriAl, ragazzo, nomeBreve, puoGestire, creaGruppo, sedutePeriodo, storicoGruppo, tipoGruppo, accessoGruppo, hrefGruppo, TIPI_GRUPPO } from '../lib/dati.svelte.js';
   import { vai } from '../lib/rotta.svelte.js';
-  import { oggi, piu, relativa, lunga, nomeGiorno } from '../lib/date.js';
+  import { oggi, piu, relativa } from '../lib/date.js';
   import { anteprima } from '../lib/testo.js';
+  import { conteggio } from '../lib/classe.js';
   import Icona from '../components/Icona.svelte';
   import { serieInCorso } from '../lib/dati.svelte.js';
   import { descrivi } from '../lib/serie.js';
   import Immagine from '../components/Immagine.svelte';
-
-  const O = oggi();
-  let archiviati = $state(false);
-  // tutti, solo i gruppi terapeutici o solo le classi (ricordato su questo dispositivo)
-  let quali = $state((() => { try { return localStorage.getItem('psy:gruppi-quali') || 'tutti'; } catch (e) { return 'tutti'; } })());
-  $effect(() => { try { localStorage.setItem('psy:gruppi-quali', quali); } catch (e) { /* niente */ } });
-  const attivi = $derived(gruppiVisibili().filter((g) => !!g.archiviato === archiviati));
-  const conta = $derived({ tutti: attivi.length, terapeutico: attivi.filter((g) => tipoGruppo(g) === 'terapeutico').length, classe: attivi.filter((g) => tipoGruppo(g) === 'classe').length });
-  let cartella = $state((() => { try { return localStorage.getItem('psy:gruppi-cartella') || ''; } catch (e) { return ''; } })());
-  $effect(() => { try { localStorage.setItem('psy:gruppi-cartella', cartella); } catch (e) { /* niente */ } });
-  const inCartella = (g, c) => (c === '~' ? !String(g.cartella || '').trim() : String(g.cartella || '').trim() === c);
-  const elenco = $derived((quali === 'tutti' ? attivi : attivi.filter((g) => tipoGruppo(g) === quali)).filter((g) => !cartella || inCartella(g, cartella)));
-  const riservato = (g) => { const a = accessoGruppo(g.id); return !a.tutti && !a.daPrima; };
-  const GIORNI = ['', 'lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato', 'domenica'];
-  const prossima = (g) => sedutePeriodo(O, piu(O, 30)).find((s) => s.gruppoId === g.id);
-  const daScrivere = (g) => storicoGruppo(g.id).filter((v) => v.tipo === 'gruppo' && v.stato === 'da-scrivere').length;
-  async function nuovo(tipo) {
-    const g = await creaGruppo({ tipo, nome: tipo === 'classe' ? 'Nuova classe' : 'Nuovo gruppo', tema: '', obiettivi: '', membri: [] });
-    vai('gruppo/' + g.id + '?impostazioni=1');
-  }
   import FiltroCartelle from '../components/FiltroCartelle.svelte';
   import { notaVeloce, cartelleDi, spostaInCartella, rinominaCartella, annoScolastico } from '../lib/rapido.js';
   import { dati, salva } from '../lib/dati.svelte.js';
+
+  let { modo = 'terapeutico' } = $props();
+  const isClasse = $derived(modo === 'classe');
+  const O = oggi();
+  let archiviati = $state(false);
+  const chiaveCartella = $derived(isClasse ? 'psy:classi-cartella' : 'psy:gruppi-cartella');
+  let cartella = $state('');
+  $effect(() => {
+    try { cartella = localStorage.getItem(chiaveCartella) || ''; } catch (e) { cartella = ''; }
+  });
+  $effect(() => { try { localStorage.setItem(chiaveCartella, cartella); } catch (e) { /* niente */ } });
+
+  const attivi = $derived(gruppiVisibili().filter((g) => tipoGruppo(g) === modo && !!g.archiviato === archiviati));
+  const inCartella = (g, c) => (c === '~' ? !String(g.cartella || '').trim() : String(g.cartella || '').trim() === c);
+  const elenco = $derived(attivi.filter((g) => !cartella || inCartella(g, cartella)));
+  const riservato = (g) => { const a = accessoGruppo(g.id); return !a.tutti && !a.daPrima; };
+  const titoloRiserva = (g) => {
+    const a = accessoGruppo(g.id);
+    if (a?.operatori) return isClasse ? 'Solo operatori (e eventuali tirocinanti scelti)' : 'Solo operatori (e eventuali tirocinanti scelti)';
+    return isClasse ? 'Riservata: la vede solo chi hai scelto' : 'Riservato: lo vede solo chi hai scelto';
+  };
+  const prossima = (g) => sedutePeriodo(O, piu(O, 30)).find((s) => s.gruppoId === g.id);
+  const daScrivere = (g) => storicoGruppo(g.id).filter((v) => v.tipo === 'gruppo' && v.stato === 'da-scrivere').length;
+  async function nuovo() {
+    const g = await creaGruppo({ tipo: modo, nome: isClasse ? 'Nuova classe' : 'Nuovo gruppo', tema: '', obiettivi: '', membri: [] });
+    vai((isClasse ? 'classe/' : 'gruppo/') + g.id + '?impostazioni=1');
+  }
   const gestisce = $derived(puoGestire());
   const sposta = (ids, c) => spostaInCartella('gruppi', dati.gruppi.filter((g) => ids.includes(g.id)), c);
   // archivia (o riattiva) in un colpo tutti quelli della cartella, per esempio a fine anno
@@ -37,49 +45,53 @@
     nome: archiviati ? 'Riattiva tutto il contenuto' : 'Archivia tutto il contenuto',
     fai: async (c) => {
       const qui = attivi.filter((g) => inCartella(g, c));
-      if (!confirm(archiviati ? `Riattivare ${qui.length} tra gruppi e classi della cartella «${c}»?` : `Archiviare ${qui.length} tra gruppi e classi della cartella «${c}»? Lo storico resta; le sedute future spariscono dal calendario. Si possono riattivare da «Archiviati».`)) return;
+      const cosa = isClasse ? 'classi' : 'gruppi';
+      if (!confirm(archiviati ? `Riattivare ${qui.length} ${cosa} della cartella «${c}»?` : `Archiviare ${qui.length} ${cosa} della cartella «${c}»? Lo storico resta; le sedute future spariscono dal calendario. Si possono riattivare da «Archiviati».`)) return;
       for (const g of qui) await salva('gruppi', { ...g, archiviato: !archiviati });
     },
   });
   // l'anno scolastico si mostra sempre per le classi, e per tutti tra gli archiviati
-  const conAnno = (g) => tipoGruppo(g) === 'classe' || archiviati;
+  const conAnno = (g) => isClasse || archiviati;
   let trascinato = $state(null);
 </script>
 
 <section class="gruppi">
   <header class="testa">
-    <div><p class="eti">{elenco.length} {archiviati ? 'archiviati' : 'attivi'}</p><h1 class="display">{quali === 'classe' ? 'Classi' : quali === 'terapeutico' ? 'Gruppi terapeutici' : 'Gruppi e classi'}</h1></div>
+    <div><p class="eti">{elenco.length} {archiviati ? (isClasse ? 'archiviate' : 'archiviati') : (isClasse ? 'attive' : 'attivi')}</p><h1 class="display">{isClasse ? 'Classi' : 'Gruppi'}</h1></div>
     <div class="comandi">
-      <button class="btn nudo piccolo" aria-pressed={archiviati} onclick={() => (archiviati = !archiviati)}>{archiviati ? 'Attivi' : 'Archiviati'}</button>
+      <button class="btn nudo piccolo" aria-pressed={archiviati} onclick={() => (archiviati = !archiviati)}>{archiviati ? (isClasse ? 'Attive' : 'Attivi') : (isClasse ? 'Archiviate' : 'Archiviati')}</button>
       {#if puoGestire()}
-        <button class="btn" onclick={() => nuovo('classe')}><Icona nome="piu" /> {TIPI_GRUPPO.classe.nuovo}</button>
-        <button class="btn pieno" onclick={() => nuovo('terapeutico')}><Icona nome="piu" /> {TIPI_GRUPPO.terapeutico.nuovo}</button>
+        <button class="btn pieno" onclick={nuovo}><Icona nome="piu" /> {isClasse ? TIPI_GRUPPO.classe.nuovo : TIPI_GRUPPO.terapeutico.nuovo}</button>
       {/if}
     </div>
   </header>
-  <div class="tipi" role="tablist" aria-label="Quali mostrare">
-    {#each [['tutti', 'Tutti'], ['terapeutico', 'Gruppi terapeutici'], ['classe', 'Classi']] as [k, nome] (k)}
-      <button role="tab" aria-selected={quali === k} onclick={() => (quali = k)}>{nome} <small>{conta[k]}</small></button>
-    {/each}
-  </div>
-  <FiltroCartelle tipo="gruppi" cartelle={cartelleDi(attivi)} bind:scelta={cartella} conta={(c) => attivi.filter((g) => inCartella(g, c)).length}
-    {gestisce} {sposta} rinomina={(v, n) => rinominaCartella('gruppi', v, n)} azione={azioneCartella} />
+  {#key modo}
+    <FiltroCartelle tipo={isClasse ? 'classi' : 'gruppi'} cartelle={cartelleDi(attivi)} bind:scelta={cartella} conta={(c) => attivi.filter((g) => inCartella(g, c)).length}
+      {gestisce} {sposta} rinomina={(v, n) => rinominaCartella('gruppi', v, n, (g) => tipoGruppo(g) === modo)} azione={azioneCartella} />
+  {/key}
   <div class="carte">
     {#each elenco as g, i (g.id)}
       {@const p = prossima(g)}
       {@const n = daScrivere(g)}
+      {@const mb = membriAl(g, O)}
       <div class="carta-box" class:trascinato={trascinato === g.id} draggable={gestisce ? 'true' : undefined}
         ondragstart={(e) => { e.dataTransfer.setData('application/x-psy', g.id); e.dataTransfer.effectAllowed = 'move'; trascinato = g.id; }}
         ondragend={() => (trascinato = null)}>
       <button type="button" class="nota-rapida" onclick={() => notaVeloce({ gruppoId: g.id })} aria-label={'Scrivi una nota su ' + g.nome} title="Scrivi una nota"><Icona nome="matita" /></button>
-      <a class="carta" href={'#/gruppo/' + g.id}>
+      <a class="carta" href={hrefGruppo(g)}>
         {#if g.copertina}<span class="copertina"><Immagine id={g.copertina} forma="foglio" tinta={i % 2 ? 'spot' : 'inchiostro'} seme={g.id} /></span>{/if}
         <span class="numero display" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
-        <span class="eti">{tipoGruppo(g) === 'classe' ? 'classe · ' : ''}{serieInCorso({ gruppoId: g.id }).map((x) => descrivi(x)).join(' · ') || 'senza giorno fisso'}{#if conAnno(g) && annoScolastico(g)}{' · a.s. ' + annoScolastico(g)}{/if}{#if riservato(g)}<span class="ris" title="Riservato: lo vede solo chi hai scelto"><Icona nome="lucchetto" /></span>{/if}</span>
+        <span class="eti">{serieInCorso({ gruppoId: g.id }).map((x) => descrivi(x)).join(' · ') || 'senza giorno fisso'}{#if conAnno(g) && annoScolastico(g)}{' · a.s. ' + annoScolastico(g)}{/if}{#if riservato(g)}<span class="ris" title={titoloRiserva(g)}><Icona nome="lucchetto" /></span>{/if}</span>
         <span class="nome display">{g.nome}</span>
         {#if g.tema}<span class="tema mano">{g.tema}</span>{/if}
         {#if g.cartella && !cartella}<span class="in-c sotto"><Icona nome="cartella" />{g.cartella}</span>{/if}
-        <span class="membri sotto">{membriAl(g, O).map((r) => nomeBreve(ragazzo(r))).join(', ') || (tipoGruppo(g) === 'classe' ? 'nessun alunno' : 'nessun membro')}</span>
+        <span class="membri sotto">
+          {#if isClasse}
+            {g.alunni?.length ? conteggio(g.alunni) : 'nessun alunno'}{mb.length ? ' · seguiti: ' + mb.map((r) => nomeBreve(ragazzo(r))).join(', ') : ''}
+          {:else}
+            {mb.map((r) => nomeBreve(ragazzo(r))).join(', ') || 'nessun membro'}
+          {/if}
+        </span>
         <span class="piede">
           {#if p}<span><span class="eti">Prossima</span> {relativa(p.data)}{p.argomento ? ': ' + anteprima(p.argomento, 50) : ''}</span>{/if}
           {#if n}<span class="spot">{n} da scrivere</span>{/if}
@@ -87,7 +99,7 @@
       </a>
       </div>
     {:else}
-      <p class="sotto">{quali === 'classe' ? 'Nessuna classe' : 'Nessun gruppo'} {archiviati ? (quali === 'classe' ? 'archiviata' : 'archiviato') : (quali === 'classe' ? 'attiva' : 'attivo')}.</p>
+      <p class="sotto">{isClasse ? 'Nessuna classe' : 'Nessun gruppo'} {archiviati ? (isClasse ? 'archiviata' : 'archiviato') : (isClasse ? 'attiva' : 'attivo')}.</p>
     {/each}
   </div>
 </section>
@@ -97,11 +109,6 @@
   .testa { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: var(--s-4); margin-bottom: var(--s-5); }
   h1 { font-size: var(--t-xl); line-height: 1; margin-top: 4px; }
   .comandi { display: flex; flex-wrap: wrap; gap: var(--s-3); align-items: center; }
-  .tipi { display: flex; gap: var(--s-5); margin: calc(-1 * var(--s-2)) 0 var(--s-5); border-bottom: 1px solid var(--matita); }
-  .tipi button { all: unset; cursor: pointer; padding: 6px 0 8px; font-weight: 600; font-size: var(--t-sm); color: var(--inchiostro-2); border-bottom: 2px solid transparent; margin-bottom: -1px; }
-  .tipi button[aria-selected='true'] { color: var(--inchiostro); border-bottom-color: var(--spot); }
-  .tipi button:focus-visible { outline: 2px solid var(--spot); outline-offset: 2px; }
-  .tipi small { font-weight: 400; color: var(--inchiostro-3); font-variant-numeric: tabular-nums; }
   .ris { display: inline-flex; vertical-align: -2px; margin-left: 6px; }
   .ris :global(.ico) { width: 13px; height: 13px; }
   .carte { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--s-5); }

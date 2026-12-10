@@ -71,7 +71,7 @@ function risolviAccesso(a) {
 function nascostoConAccesso(o) {
   if (REALE || !o?.accesso) return false;
   const a = o.accesso;
-  return !(a.tutti || a.proprietario === io().id || (a.condivisi || []).includes(io().id));
+  return !(a.tutti || (a.operatori && eAdmin()) || a.proprietario === io().id || (a.condivisi || []).includes(io().id));
 }
 
 /** Gruppi e classi: chi li vede. Senza registro sono di tutta l'aula. */
@@ -79,6 +79,9 @@ export const accessoGruppo = (gid) => risolviAccesso(REALE ? centro.gruppi?.[gid
 /** Prototipo: un gruppo riservato di altri non c'è (col custode non arriva proprio). */
 export const nascostoGruppo = (g) => nascostoConAccesso(g);
 export const gruppiVisibili = () => dati.gruppi.filter((g) => !nascostoGruppo(g));
+export const gruppiTerapeutici = () => gruppiVisibili().filter((g) => tipoGruppo(g) === 'terapeutico');
+export const classiVisibili = () => gruppiVisibili().filter((g) => tipoGruppo(g) === 'classe');
+export const hrefGruppo = (g) => (tipoGruppo(g) === 'classe' ? '#/classe/' : '#/gruppo/') + g.id;
 
 /** Chi vede un programma della biblioteca. Senza registro: tutta l'aula (di serie). */
 export const accessoProgramma = (pid) => risolviAccesso(REALE ? centro.programmi?.[pid] : programma(pid)?.accesso);
@@ -93,9 +96,9 @@ export async function creaGruppo(campi) {
   const id = nuovoId('g');
   const g = { id, ...campi };
   if (REALE) {
-    if (centro.gruppi) centro.gruppi[id] = { proprietario: io().email, condivisi: [], tutti: false, mio: true, locale: true };
-    else centro.gruppi = { [id]: { proprietario: io().email, condivisi: [], tutti: false, mio: true, locale: true } };
-  } else g.accesso = { proprietario: io().id, condivisi: [], tutti: false };
+    if (centro.gruppi) centro.gruppi[id] = { proprietario: io().email, condivisi: [], tutti: false, operatori: false, mio: true, locale: true };
+    else centro.gruppi = { [id]: { proprietario: io().email, condivisi: [], tutti: false, operatori: false, mio: true, locale: true } };
+  } else g.accesso = { proprietario: io().id, condivisi: [], tutti: false, operatori: false };
   return salva('gruppi', g);
 }
 

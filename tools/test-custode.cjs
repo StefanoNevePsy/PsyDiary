@@ -210,6 +210,14 @@ ok(chiama('giulia@aula.it', 'io').errore === 'non-autorizzato', 'e lei non entra
   ok(chiama('stefano@aula.it', 'gruppo.condivisione', { id: 'gcla3b', condivisi: [], tutti: true }).ok, 'classe aperta a tutti');
   const el2 = chiama('elena@aula.it', 'sync', {}).dati;
   ok(el2.gruppi.gcla3b && el2.gruppi.gcla3b.tutti && el2.gruppi.gcla3b.proprietario === 'stefano@aula.it', 'Elena sa che è di Stefano, aperta a tutti');
+  // 3° livello: tutti gli operatori (+ eventuali tirocinanti scelti), esclusi altri tirocinanti
+  ok(io.dati.funzioni.includes('gruppi-operatori'), 'io dichiara la funzione gruppi-operatori');
+  ok(chiama('stefano@aula.it', 'gruppo.condivisione', { id: 'gcla3b', condivisi: [], tutti: false, operatori: true }).ok, 'classe aperta a tutti gli operatori');
+  const el3 = chiama('elena@aula.it', 'sync', {}).dati;
+  ok(vede('elena@aula.it', 'g:gcla3b') && el3.gruppi.gcla3b.operatori === true && !el3.gruppi.gcla3b.tutti, 'Elena (operatore) vede g:gcla3b con flag operatori');
+  ok(!vede('marco@aula.it', 'g:gcla3b'), 'Marco (tirocinante non scelto) non vede g:gcla3b');
+  ok(chiama('stefano@aula.it', 'gruppo.condivisione', { id: 'gcla3b', condivisi: ['marco@aula.it'], tutti: false, operatori: true }).ok && vede('elena@aula.it', 'g:gcla3b') && vede('marco@aula.it', 'g:gcla3b'), 'con Marco scelto lo vedono sia Elena sia Marco');
+  ok(chiama('stefano@aula.it', 'gruppo.condivisione', { id: 'gcla3b', condivisi: [], tutti: true }).ok, 'classe riaperta a tutti');
 }
 
 // programmi: di serie di tutta l'aula, riservabili come i gruppi

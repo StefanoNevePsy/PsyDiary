@@ -33,7 +33,7 @@ import {
 } from './chiave-sync.svelte.js';
 import {
   accessiNoti, leggiAccessi, salvaAccessi, personaAbilitata,
-  gestisceCondivisioni, gestisceCondivisioniGruppi, gestisceCondivisioniProgrammi,
+  gestisceCondivisioni, gestisceCondivisioniGruppi, gestisceGruppiOperatori, gestisceCondivisioniProgrammi,
   condividiProgramma, condividiGruppo, condividiPaziente,
 } from './accessi-sync.svelte.js';
 import {
@@ -260,7 +260,7 @@ export {
 } from './chiave-sync.svelte.js';
 export {
   accessiNoti, leggiAccessi, salvaAccessi, gestisceCondivisioni, gestisceCondivisioniGruppi,
-  gestisceCondivisioniProgrammi, condividiProgramma, condividiGruppo, condividiPaziente,
+  gestisceGruppiOperatori, gestisceCondivisioniProgrammi, condividiProgramma, condividiGruppo, condividiPaziente,
 } from './accessi-sync.svelte.js';
 export {
   puoEsportareTutto, leggiEsportazioni, fraseCanonica, verificaFrase, raccogliTutto,

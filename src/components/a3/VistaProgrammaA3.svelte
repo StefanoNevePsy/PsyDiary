@@ -1,7 +1,7 @@
 <script>
   import './a3.css';
   import { untrack } from 'svelte';
-  import { dati, gruppiVisibili, ragazziVisibili, puoGestire, salva, elimina, nomeCompleto } from '../../lib/dati.svelte.js';
+  import { dati, gruppiVisibili, ragazziVisibili, puoGestire, salva, elimina, nomeCompleto, hrefGruppo, gruppo, tipoGruppo } from '../../lib/dati.svelte.js';
   import { vai } from '../../lib/rotta.svelte.js';
   import { oggi } from '../../lib/date.js';
   import { assegna, unitaInOrdine } from '../../lib/programmi.js';
@@ -44,7 +44,7 @@
   const inCorso = $derived([
     ...gruppiVisibili()
       .filter((g) => (g.programmi || []).some((a) => !a.chiusa && (modelloSalvato ? a.programmaId === programma.id : eCatalogoA3(a))))
-      .map((g) => ({ tipo: 'gruppi', id: g.id, nome: g.nome, href: '#/gruppo/' + g.id, as: g.programmi.find((a) => !a.chiusa && (modelloSalvato ? a.programmaId === programma.id : eCatalogoA3(a))) })),
+      .map((g) => ({ tipo: 'gruppi', id: g.id, nome: g.nome, href: hrefGruppo(g), as: g.programmi.find((a) => !a.chiusa && (modelloSalvato ? a.programmaId === programma.id : eCatalogoA3(a))) })),
     ...ragazziVisibili()
       .filter((r) => (r.programmi || []).some((a) => !a.chiusa && (modelloSalvato ? a.programmaId === programma.id : eCatalogoA3(a))))
       .map((r) => ({ tipo: 'ragazzi', id: r.id, nome: nomeCompleto(r), href: '#/ragazzo/' + r.id + '?scheda=1', as: r.programmi.find((a) => !a.chiusa && (modelloSalvato ? a.programmaId === programma.id : eCatalogoA3(a))) })),
@@ -189,7 +189,7 @@
                 </p>
               </div>
               {#if gruppoAttivoAs?.ordineUnita?.length}
-                <a class="btn piccolo" href={'#/gruppo/' + encodeURIComponent(gruppoContesto)}>Modifica ordine nel gruppo</a>
+                <a class="btn piccolo" href={gruppo(gruppoContesto) ? hrefGruppo(gruppo(gruppoContesto)) : '#/gruppo/' + encodeURIComponent(gruppoContesto)}>Modifica ordine {tipoGruppo(gruppo(gruppoContesto)) === 'classe' ? 'nella classe' : 'nel gruppo'}</a>
               {/if}
             </div>
             <ol class="a3-unita-lista">

@@ -6,7 +6,7 @@
   // Un appuntamento ricorrente: si crea, si modifica "da una data in poi",
   // si termina o si elimina. Le sedute già scritte non si toccano mai.
   import { onMount, untrack } from 'svelte';
-  import { gruppiVisibili, dati, gruppo, ragazzo, nomeCompleto, ragazziCondivisi, creaSerie, modificaSerieDa, terminaSerie, eliminaSerie, togliEccezione, TIPI } from '../lib/dati.svelte.js';
+  import { gruppiVisibili, tipoGruppo, dati, gruppo, ragazzo, nomeCompleto, ragazziCondivisi, creaSerie, modificaSerieDa, terminaSerie, eliminaSerie, togliEccezione, TIPI } from '../lib/dati.svelte.js';
   import { oggi, lunga, piu } from '../lib/date.js';
   import { occorrenze, descrivi, predefinita } from '../lib/serie.js';
   import Ripeti from './Ripeti.svelte';
@@ -46,7 +46,7 @@
   }
   async function salvaSerie(e) {
     e.preventDefault();
-    if (!su) { errore = 'Scegli un gruppo o ' + T('un') + '.'; return; }
+    if (!su) { errore = 'Scegli un gruppo, una classe o ' + T('un') + '.'; return; }
     if (!ripeti) return;
     if (S0) await modificaSerieDa(se, daQuando, campi());
     else await creaSerie({ ...campi(), dal });
@@ -74,8 +74,11 @@
 
     {#if !S0 && !N0.gruppoId && !N0.ragazzoId}
       <label class="campo"><span>Con</span>
-        <Scelta bind:value={su} required opzioni={[...gruppi.map((g) => ({ valore: 'g:' + g.id, etichetta: g.nome, gruppo: 'Gruppi' })),
-          ...ragazzi.map((r) => ({ valore: 'r:' + r.id, etichetta: nomeCompleto(r), gruppo: 'Ragazzi' }))]} /></label>
+        <Scelta bind:value={su} required opzioni={[
+          ...gruppi.filter((g) => tipoGruppo(g) !== 'classe').map((g) => ({ valore: 'g:' + g.id, etichetta: g.nome, gruppo: 'Gruppi' })),
+          ...gruppi.filter((g) => tipoGruppo(g) === 'classe').map((g) => ({ valore: 'g:' + g.id, etichetta: g.nome, gruppo: 'Classi' })),
+          ...ragazzi.map((r) => ({ valore: 'r:' + r.id, etichetta: nomeCompleto(r), gruppo: 'Ragazzi' })),
+        ]} /></label>
     {/if}
     {#if su.startsWith('r:')}
       <div class="campo"><span>Tipo</span>

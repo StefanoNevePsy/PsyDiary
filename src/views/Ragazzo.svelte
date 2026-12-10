@@ -16,7 +16,7 @@
   // Il ragazzo: diario, anagrafica a campi, colloqui di conoscenza, idee in sospeso.
   // Chi non ha il ragazzo condiviso vede solo quello che accade nei gruppi.
   import {
-    dati, ragazzo, nomeCompleto, gruppiDi, diarioRagazzo, puoGestire, salva, sedutePeriodo, soggetto, titoloSeduta, TIPI, elimina,
+    dati, ragazzo, nomeCompleto, gruppiDi, hrefGruppo, diarioRagazzo, puoGestire, salva, sedutePeriodo, soggetto, titoloSeduta, TIPI, elimina,
     condiviso, statoSeduta,
   } from '../lib/dati.svelte.js';
   import { rotta, vai } from '../lib/rotta.svelte.js';
@@ -126,7 +126,7 @@
           {#if tutto && (gestisce || r.cartella)}<p class="in-cartella"><Cartella valore={r.cartella || ''} proposte={cartelleDi(dati.ragazzi)} modificabile={gestisce} alCambio={(v) => campo('cartella', v)} /></p>{/if}
           {#if tutto && (gestisce || r.etichette?.length)}<p class="etich"><Etichette valori={r.etichette || []} modificabile={gestisce} alCambio={(x) => campo('etichette', x)} /></p>{/if}
           <p class="appartiene">
-            {#each gruppi as g (g.id)}<a href={'#/gruppo/' + g.id}>{g.nome}</a>{/each}
+            {#each gruppi as g (g.id)}<a href={hrefGruppo(g)}>{g.nome}</a>{/each}
             {#if tutto}{#each serieInCorso({ ragazzoId: id }) as se (se.id)}<span>{TIPI[se.tipo].breve} {descrivi(se)}</span>{/each}{/if}
           </p>
         </div>

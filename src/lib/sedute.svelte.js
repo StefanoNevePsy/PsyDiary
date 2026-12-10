@@ -12,6 +12,11 @@ export const TIPI = {
   genitori: { nome: 'Incontro con i genitori', breve: 'Genitori' },
   conoscenza: { nome: 'Colloquio di conoscenza', breve: 'Conoscenza' },
 };
+/** Etichetta della seduta distinguendo gruppi terapeutici e classi. */
+export function etichettaSeduta(s) {
+  if (s?.tipo === 'gruppo' && gruppo(s.gruppoId)?.tipo === 'classe') return { nome: 'Incontro di classe', breve: 'Classe' };
+  return TIPI[s?.tipo] || { nome: '', breve: '' };
+}
 export const CATEGORIE_NOTA = { gruppo: 'Nel gruppo', osservazione: 'Osservazione', scuola: 'Scuola', famiglia: 'Famiglia', servizi: 'Servizi', telefonata: 'Telefonata', altro: 'Altro' };
 
 export const soggetto = (s) => (s.tipo === 'gruppo' ? 'g:' + s.gruppoId : s.tipo + ':' + s.ragazzoId);

@@ -5,7 +5,7 @@
   // qualche parte, propone di aggiornare quello.
   import { onMount } from 'svelte';
   import { T, M } from '../lib/parole.svelte.js';
-  import { dati, nomeCompleto, puoGestire, condiviso, ragazziAttivi, gruppiVisibili, tipoGruppo } from '../lib/dati.svelte.js';
+  import { dati, nomeCompleto, puoGestire, condiviso, ragazziAttivi, gruppiVisibili, tipoGruppo, gruppo } from '../lib/dati.svelte.js';
   import { rotta, vai } from '../lib/rotta.svelte.js';
   import { REALE } from '../lib/centro/config.js';
   import { sync } from '../lib/centro/sync.svelte.js';
@@ -57,7 +57,7 @@
       await allegaA(dove, g);
       conferma(richiesta, true);
       dialogo?.close();
-      vai(dove.startsWith('g:') ? 'gruppo/' + dove.slice(2) + '?impostazioni=1' : 'ragazzo/' + dove.slice(2) + '?scheda=1');
+      vai(dove.startsWith('g:') ? (tipoGruppo(gruppo(dove.slice(2))) === 'classe' ? 'classe/' : 'gruppo/') + dove.slice(2) + '?impostazioni=1' : 'ragazzo/' + dove.slice(2) + '?scheda=1');
     } catch (x) { errore = x.message; stato = 'scelta'; }
   }
   function rinuncia() {

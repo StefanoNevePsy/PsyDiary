@@ -490,6 +490,9 @@ await prova('condivisione, «tutti», cambio di proprietario: la copia segue sub
   assert.ok(v[E.giulia].ambiti.includes('r:rnuovo'));
   ok(chiama(E.lara, 'paziente.condivisione', { id: 'rnuovo', condivisi: [], tutti: true }));
   v = controllaCopia('aperto agli operatori'); assert.ok(!v[E.giulia].ambiti.includes('r:rnuovo')); assert.ok(v[E.elena].ambiti.includes('r:rnuovo'));
+  ok(chiama(E.lara, 'gruppo.condivisione', { id: 'gres', condivisi: [E.marco], tutti: false, operatori: true }));
+  v = controllaCopia('gruppo solo operatori + Marco');
+  assert.ok(v[E.elena].ambiti.includes('g:gres') && v[E.marco].ambiti.includes('g:gres') && !v[E.giulia].ambiti.includes('g:gres'));
   ok(chiama(E.lara, 'gruppo.condivisione', { id: 'gres', condivisi: [E.marco], tutti: false }));
   v = controllaCopia('gruppo condiviso'); assert.ok(v[E.marco].ambiti.includes('g:gres'));
   ok(chiama(E.lara, 'programma.condivisione', { id: 'pres', condivisi: [E.giulia], tutti: false }));

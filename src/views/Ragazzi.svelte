@@ -1,7 +1,7 @@
 <script>
   import { T, M } from '../lib/parole.svelte.js';
   // Elenco dei ragazzi: chi sono, in che gruppo, quando li si rivede.
-  import { dati, nomeCompleto, gruppiDi, puoGestire, creaPaziente, sedutePeriodo, soggetto, condiviso, visibileNota, nascosto, accessoDi } from '../lib/dati.svelte.js';
+  import { dati, nomeCompleto, gruppiDi, hrefGruppo, puoGestire, creaPaziente, sedutePeriodo, soggetto, condiviso, visibileNota, nascosto, accessoDi } from '../lib/dati.svelte.js';
   import Immagine from '../components/Immagine.svelte';
   import { serieInCorso } from '../lib/dati.svelte.js';
   import { vai } from '../lib/rotta.svelte.js';
@@ -99,7 +99,7 @@
         </span>
         <span class="sotto">{r.classe || ''}{r.scuola ? ', ' + r.scuola : ''}</span>
         <span class="gruppi">
-          {#each gruppiDi(r.id) as g (g.id)}<a href={'#/gruppo/' + g.id}>{g.nome.replace(/^(Gruppo|Laboratorio) del /, '')}</a>{/each}
+          {#each gruppiDi(r.id) as g (g.id)}<a href={hrefGruppo(g)}>{g.nome.replace(/^(Gruppo|Laboratorio) del /, '')}</a>{/each}
           {#if serieInCorso({ ragazzoId: r.id }).some((x) => x.tipo === 'individuale')}<span class="ind">individuale</span>{/if}
         </span>
         <span class="sotto num">{ultima(r.id)}</span>

@@ -1,6 +1,6 @@
 <script>
   // Gli appuntamenti ricorrenti di un gruppo, di un ragazzo o di tutta l'aula.
-  import { dati, serieDi, gruppo, ragazzo, nomeCompleto, puoGestire, sedutePeriodo, condiviso, TIPI } from '../lib/dati.svelte.js';
+  import { dati, serieDi, gruppo, tipoGruppo, ragazzo, nomeCompleto, puoGestire, sedutePeriodo, condiviso, TIPI } from '../lib/dati.svelte.js';
   import { oggi, piu, lunga, relativa } from '../lib/date.js';
   import { descrivi, fine as testoFine } from '../lib/serie.js';
   import SerieDialogo from './SerieDialogo.svelte';
@@ -14,7 +14,9 @@
   const inCorso = $derived(tutte.filter((se) => !se.al || se.al >= O));
   const passate = $derived(tutte.filter((se) => se.al && se.al < O));
   const prossima = (se) => sedutePeriodo(O, piu(O, 120)).find((s) => s.serieId === se.id || (s.virtuale && s.id.startsWith('v:' + se.id + ':')));
-  const chi = (se) => (se.tipo === 'gruppo' ? gruppo(se.gruppoId)?.nome : `${TIPI[se.tipo].breve} · ${nomeCompleto(ragazzo(se.ragazzoId))}`);
+  const chi = (se) => (se.tipo === 'gruppo'
+    ? (tipoGruppo(gruppo(se.gruppoId)) === 'classe' ? 'Classe · ' : 'Gruppo · ') + (gruppo(se.gruppoId)?.nome || '')
+    : `${TIPI[se.tipo].breve} · ${nomeCompleto(ragazzo(se.ragazzoId))}`);
 </script>
 
 <div class="serie">

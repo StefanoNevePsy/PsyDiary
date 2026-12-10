@@ -3,7 +3,7 @@
   // catalogo standard da assegnare e archivio dei percorsi conclusi o completati.
   import {
     dati, programmiVisibili, puoGestire, salva, accessoProgramma,
-    gruppiVisibili, nascosto, tipoGruppo, nomeCompleto,
+    gruppiVisibili, nascosto, tipoGruppo, hrefGruppo, nomeCompleto,
   } from '../lib/dati.svelte.js';
   import { vai, rotta } from '../lib/rotta.svelte.js';
   import { T } from '../lib/parole.svelte.js';
@@ -35,14 +35,14 @@
         const av = avanzamento(a, seduteSoggetto);
         const pr = prossima(a, seduteSoggetto);
         const concluso = percorsoConcluso(a, seduteSoggetto, !!g.archiviato);
-        const motivo = g.archiviato ? 'Gruppo archiviato' : a.chiusa ? 'Concluso' : 'Completato';
+        const motivo = g.archiviato ? (tipoGruppo(g) === 'classe' ? 'Classe archiviata' : 'Gruppo archiviato') : a.chiusa ? 'Concluso' : 'Completato';
         out.push({
           key: `gruppo:${g.id}:${a.id}`,
           tipoSoggetto: 'gruppo',
           tipoEtichetta,
           o: g,
           soggettoNome: g.nome || 'Gruppo',
-          soggettoHref: `#/gruppo/${encodeURIComponent(g.id)}`,
+          soggettoHref: hrefGruppo(g),
           soggettoArchiviato: !!g.archiviato,
           a,
           sedute: seduteSoggetto,

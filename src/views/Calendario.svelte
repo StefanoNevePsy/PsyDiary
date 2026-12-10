@@ -4,7 +4,7 @@
   // Su schermi larghi il foglio della seduta si apre accanto.
   import { onMount } from 'svelte';
   import { rotta, vai } from '../lib/rotta.svelte.js';
-  import { sedutePeriodo, titoloSeduta, statoSeduta, TIPI, partecipantiSeduta, presente, dati } from '../lib/dati.svelte.js';
+  import { sedutePeriodo, titoloSeduta, statoSeduta, TIPI, etichettaSeduta, partecipantiSeduta, presente, dati } from '../lib/dati.svelte.js';
   import { azioneUnitaA3PerSeduta } from '../lib/a3/link.js';
   import {
     oggi, piu, lunedi, primoDelMese, meseDopo, numeroSettimana, numeroGiorno, nomeGiornoBreve, nomeGiorno, nomeMese, anno, breve, giornoSettimana, fineOra, daIso,
@@ -189,7 +189,7 @@
                     <span class="ora">{oraTesto(s.ora)}<span class="fine">–{oraTesto(fineOra(s.ora, s.durata))}</span></span>
                     <span class="tit">
                       <span class="nome display">{titoloSeduta(s)}</span>
-                      <span class="eti tipo">{#if s.serieId || serieDiSeduta(s)}<span class="giro-mini" title="Appuntamento fisso">↻ </span>{/if}{TIPI[s.tipo].breve}{assenti(s) ? ` · ${assenti(s)} assent${assenti(s) > 1 ? 'i' : 'e'}` : ''}</span>
+                      <span class="eti tipo">{#if s.serieId || serieDiSeduta(s)}<span class="giro-mini" title="Appuntamento fisso">↻ </span>{/if}{etichettaSeduta(s).breve}{assenti(s) ? ` · ${assenti(s)} assent${assenti(s) > 1 ? 'i' : 'e'}` : ''}</span>
                     </span>
                     {#if s.argomento}<span class="piano">{piano(s)}</span>{:else if st === 'futura'}<span class="piano vuoto">nessuna preparazione ancora</span>{/if}
                     {#if segno(s)}<span class="mano segno">{segno(s)}</span>{/if}

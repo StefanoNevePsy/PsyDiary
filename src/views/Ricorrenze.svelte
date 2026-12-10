@@ -9,7 +9,7 @@
     <a class="torna" href="#/calendario">← Calendario</a>
     <p class="eti">Calendario</p>
     <h1 class="display">Appuntamenti fissi</h1>
-    <p class="sotto intro">Gruppi, individuali, genitori: le sedute fisse compaiono da sole nel calendario e diventano vere quando ci scrivi. Una singola data si sposta o si salta dal foglio della seduta; qui si cambia tutto il calendario fisso, da una data in poi.</p>
+    <p class="sotto intro">Gruppi, classi, individuali, genitori: le sedute fisse compaiono da sole nel calendario e diventano vere quando ci scrivi. Una singola data si sposta o si salta dal foglio della seduta; qui si cambia tutto il calendario fisso, da una data in poi.</p>
     {#if !puoGestire()}<p class="sotto piccolo">Le serie le gestiscono gli operatori.</p>{/if}
   </header>
   <ElencoSerie />

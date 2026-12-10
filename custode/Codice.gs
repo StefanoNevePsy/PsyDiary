@@ -12,7 +12,7 @@
  *   3. Distribuisci come app web: "Esegui come: Me", "Chi ha accesso: Chiunque".
  */
 
-var VERSIONE_CUSTODE = '1.2.0';
+var VERSIONE_CUSTODE = '1.3.0';
 var PROP = PropertiesService.getScriptProperties();
 
 // ---- misure: quante operazioni su Drive, cache e proprietà e quanto durano ----

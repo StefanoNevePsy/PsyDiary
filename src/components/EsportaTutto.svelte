@@ -86,7 +86,7 @@
 <dialog bind:this={dialogo} class="dlg-esporta" aria-labelledby="esp-titolo" onclose={() => { frase = ''; pw1 = ''; pw2 = ''; }}>
   <h2 id="esp-titolo" class="display">Esporta tutto</h2>
   {#if fase === 'fatto' && esito}
-    <p>Scaricato <b>{esito.nome}</b> ({peso(esito.peso)}): {esito.pazienti} pazienti, {esito.gruppi} gruppi e classi, {esito.sedute} sedute, {esito.note} note, {esito.file} file.</p>
+    <p>Scaricato <b>{esito.nome}</b> ({peso(esito.peso)}): {esito.pazienti} pazienti, {esito.gruppi} gruppi, {esito.classi} classi, {esito.sedute} sedute, {esito.note} note, {esito.file} file.</p>
     {#if esito.mancanti.length}<p class="avviso">{esito.mancanti.length} allegati non erano disponibili (mai arrivati al custode): sono elencati in tabelle/allegati.csv.</p>{/if}
     {#if esito.cifrato}
       <p class="sotto piccolo">Si apre con 7-Zip, Keka, WinRAR o The Unarchiver{esito.conFrase ? ', con la frase della chiave dell\'aula scritta in maiuscolo con i trattini (come te l\'ha mostrata PsyDiary)' : ''}. "Estrai tutto" di Windows non apre gli zip cifrati AES.</p>

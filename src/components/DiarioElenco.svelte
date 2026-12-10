@@ -22,9 +22,10 @@
     }
     return out;
   });
+  const NOMI_TIPO = { gruppo: 'Gruppo', classe: 'Classe', individuale: 'Individuale', genitori: 'Genitori', conoscenza: 'Conoscenza', nota: 'Note' };
   const descrizione = $derived.by(() => {
     const p = [];
-    if (filtro.tipi.length) p.push(filtro.tipi.join(', '));
+    if (filtro.tipi.length) p.push(filtro.tipi.map((t) => NOMI_TIPO[t] || t).join(', '));
     if (filtro.tag.length) p.push(filtro.tag.map((t) => '#' + t).join(' '));
     if (filtro.da || filtro.a) p.push(`${filtro.da ? 'dal ' + lunga(filtro.da, true) : ''} ${filtro.a ? 'al ' + lunga(filtro.a, true) : ''}`.trim());
     if (filtro.testo) p.push(`«${filtro.testo}»`);

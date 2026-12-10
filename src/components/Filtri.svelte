@@ -5,8 +5,8 @@
   import { oggi, piu } from '../lib/date.js';
   import Icona from './Icona.svelte';
 
-  let { voci = [], filtro = $bindable(), tipi = ['gruppo', 'individuale', 'genitori', 'conoscenza', 'nota'] } = $props();
-  const NOMI = { gruppo: 'Gruppo', individuale: 'Individuale', genitori: 'Genitori', conoscenza: 'Conoscenza', nota: 'Note' };
+  let { voci = [], filtro = $bindable(), tipi = ['gruppo', 'classe', 'individuale', 'genitori', 'conoscenza', 'nota'] } = $props();
+  const NOMI = { gruppo: 'Gruppo', classe: 'Classe', individuale: 'Individuale', genitori: 'Genitori', conoscenza: 'Conoscenza', nota: 'Note' };
   const tags = $derived(conteggioTag(voci));
   let tuttiTag = $state(false);
   const visibili = $derived(tuttiTag ? tags : tags.slice(0, 10));

@@ -425,7 +425,7 @@ var PD = (function () {
       var assegnato = a[0] === 'r' && !eAdmin(u) && (u.ragazzi.indexOf(rid) >= 0 || vedeChiConcede(u, a));
       if (!rec) return eAdmin(u) || assegnato;              // di tutta l'aula (da prima)
       if (rec.proprietario === u.email || rec.condivisi.indexOf(u.email) >= 0 || assegnato) return true;
-      if (rec.tutti && eAdmin(u)) return true;
+      if ((rec.tutti || rec.operatori) && eAdmin(u)) return true;
       return !!u.proprietario && orfano(rec);
     }
     // "Tutti i pazienti": quelli che vede l'operatore che ha dato l'accesso, finché è operatore abilitato
@@ -440,7 +440,7 @@ var PD = (function () {
     function accessoPer(u, rid, a) {
       var rec = a ? recDi(a) : leggiPazienti().pazienti[rid];
       if (!rec) return { tutti: true, daPrima: true };
-      return { proprietario: rec.proprietario, condivisi: rec.condivisi.slice(), tutti: !!rec.tutti, mio: rec.proprietario === u.email, orfano: orfano(rec) };
+      return { proprietario: rec.proprietario, condivisi: rec.condivisi.slice(), tutti: !!rec.tutti, operatori: !!rec.operatori, mio: rec.proprietario === u.email, orfano: orfano(rec) };
     }
     function richiedi(cond, m) { if (!cond) throw err('vietato', m || 'Operazione non consentita al tuo ruolo.'); }
 
@@ -585,7 +585,7 @@ var PD = (function () {
     azioni['io'] = function (u) {
       var c = A.leggiJSON(P.cifratura);
       // con la configurazione della chiave (non segreta): all'accesso basta una chiamata
-      return { email: u.email, nome: u.nome, ruolo: u.ruolo, ragazzi: u.ragazzi, tuttiRagazzi: !!u.tuttiDa, scadenza: u.scadenza || null, proprietario: u.proprietario, cifratura: !!c, kid: c ? c.kid : null, cfg: c || null, funzioni: ['riservati', 'gruppi-riservati', 'esportazione', 'programmi', 'io-cfg', 'in-attesa', 'sync-rapido'].concat(amb.specchio ? ['veloce'] : []),
+      return { email: u.email, nome: u.nome, ruolo: u.ruolo, ragazzi: u.ragazzi, tuttiRagazzi: !!u.tuttiDa, scadenza: u.scadenza || null, proprietario: u.proprietario, cifratura: !!c, kid: c ? c.kid : null, cfg: c || null, funzioni: ['riservati', 'gruppi-riservati', 'gruppi-operatori', 'esportazione', 'programmi', 'io-cfg', 'in-attesa', 'sync-rapido'].concat(amb.specchio ? ['veloce'] : []),
         veloce: amb.specchio ? { progetto: amb.specchio.progetto } : null };
     };
     azioni['cifratura.leggi'] = function () { return A.leggiJSON(P.cifratura); };
@@ -975,6 +975,7 @@ var PD = (function () {
         condivisi = condivisi.filter(function (e, i) { return e !== nuovoTitolare && condivisi.indexOf(e) === i; });
         reg[REGISTRO[k]][rid] = {
           proprietario: nuovoTitolare, condivisi: condivisi, tutti: d.tutti === true,
+          operatori: k === 'g' && d.operatori === true && d.tutti !== true,
           creato: rec ? rec.creato : amb.ora(), aggiornato: amb.ora(), aggiornatoDa: u.email,
         };
         scriviPazienti(reg);

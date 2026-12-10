@@ -6,8 +6,8 @@
   import Scelta from './Scelta.svelte';
   // "Scrivi": il punto unico da cui si comincia una nota o una seduta.
   import { onMount, untrack } from 'svelte';
-  import { gruppiVisibili,
-    dati, gruppo, ragazzo, nomeCompleto, ragazziCondivisi, ragazziAttivi, condiviso, salva, nuovoId, io, sedutePeriodo, soggetto, titoloSeduta, statoSeduta, TIPI, CATEGORIE_NOTA,
+  import { gruppiVisibili, tipoGruppo,
+    dati, gruppo, ragazzo, nomeCompleto, ragazziCondivisi, ragazziAttivi, condiviso, salva, nuovoId, io, sedutePeriodo, soggetto, titoloSeduta, statoSeduta, TIPI, etichettaSeduta, CATEGORIE_NOTA,
     serieInCorso, creaSerie, puoGestire,
   } from '../lib/dati.svelte.js';
   import { vai } from '../lib/rotta.svelte.js';
@@ -20,7 +20,7 @@
   const inizio = untrack(() => ({ ...opz }));
   let dialogo;
   const O = oggi();
-  let tipo = $state(inizio.tipo || '');
+  let tipo = $state(inizio.tipo === 'gruppo' && inizio.gruppoId && tipoGruppo(gruppo(inizio.gruppoId)) === 'classe' ? 'classe' : (inizio.tipo || ''));
   let data = $state(inizio.data || O);
   let gruppoId = $state(inizio.gruppoId || '');
   let ragazzoId = $state(inizio.ragazzoId || '');
@@ -39,39 +39,43 @@
   // su un ragazzo non condiviso si può scrivere solo una nota "nel gruppo"
   const soloGruppo = $derived(su.startsWith('r:') && !condiviso(su.slice(2)));
   $effect(() => { if (soloGruppo) categoria = 'gruppo'; });
+  const gruppiTerapAttivi = $derived(gruppiAttivi.filter((g) => tipoGruppo(g) !== 'classe'));
+  const classiAttive = $derived(gruppiAttivi.filter((g) => tipoGruppo(g) === 'classe'));
+  const eDiGruppo = $derived(tipo === 'gruppo' || tipo === 'classe');
   // sedute del giorno (da scrivere per prime)
   const delGiorno = $derived(sedutePeriodo(data, data));
   const recenti = $derived(sedutePeriodo(data === O ? data : O, O).filter((s) => statoSeduta(s) !== 'scritta'));
 
   // ora proposta: quella degli appuntamenti ricorrenti che ci sono già
-  const giaInSerie = $derived(tipo === 'gruppo' && gruppoId ? serieInCorso({ gruppoId }) : ragazzoId && tipo !== 'nota' ? serieInCorso({ ragazzoId }).filter((x) => x.tipo === tipo) : []);
+  const giaInSerie = $derived(eDiGruppo && gruppoId ? serieInCorso({ gruppoId }) : ragazzoId && tipo !== 'nota' ? serieInCorso({ ragazzoId }).filter((x) => x.tipo === tipo) : []);
   $effect(() => {
     const se = giaInSerie[0];
     if (se && !inizio.ora) ora = se.ora;
-    else if (!ora) ora = tipo === 'gruppo' ? '15:00' : '16:00';
+    else if (!ora) ora = eDiGruppo ? '15:00' : '16:00';
   });
   // durata proposta: quella degli appuntamenti ricorrenti, o quella tipica del tipo
   let tipoDurata = '';
   $effect(() => {
     const se = giaInSerie[0];
     if (se) durata = se.durata || durata;
-    else if (!durata || tipo !== tipoDurata) durata = tipo === 'gruppo' ? 90 : 60;
+    else if (!durata || tipo !== tipoDurata) durata = eDiGruppo ? 90 : 60;
     tipoDurata = tipo;
   });
-  const minuti = () => Math.max(5, Math.min(600, +durata || (tipo === 'gruppo' ? 90 : 60)));
+  const minuti = () => Math.max(5, Math.min(600, +durata || (eDiGruppo ? 90 : 60)));
   // si ripete?
   let ripeti = $state(null);
   let fineR = $state({ tipo: 'mai', al: '', volte: 10 });
 
   const KIND = [
     { id: 'gruppo', nome: 'Seduta di gruppo', ico: 'gruppo', get dett() { return 'preparazione, resoconto, appunti su ' + T('uno'); } },
+    { id: 'classe', nome: 'Incontro di classe', ico: 'classe', dett: 'preparazione, resoconto, appunti sulla classe' },
     { id: 'individuale', nome: 'Seduta individuale', ico: 'persone', get dett() { return 'con ' + T('un'); } },
     { id: 'genitori', nome: 'Incontro con i genitori', ico: 'persone', get dett() { return 'finisce nel diario ' + T('del'); } },
     { id: 'conoscenza', nome: 'Primo colloquio', ico: 'orologio', dett: 'colloqui iniziali, prima di iniziare' },
     { id: 'nota', nome: 'Nota veloce', ico: 'matita', dett: 'telefonate, osservazioni, promemoria' },
   ];
   const pronto = $derived(
-    tipo === 'gruppo' ? !!gruppoId && !!data : ['individuale', 'genitori', 'conoscenza'].includes(tipo) ? !!ragazzoId && !!data : tipo === 'nota' ? !!data : false,
+    eDiGruppo ? !!gruppoId && !!data : ['individuale', 'genitori', 'conoscenza'].includes(tipo) ? !!ragazzoId && !!data : tipo === 'nota' ? !!data : false,
   );
 
   async function apri(e) {
@@ -85,23 +89,24 @@
       fine('nota/' + n.id);
       return;
     }
+    const tipoDato = tipo === 'classe' ? 'gruppo' : tipo;
     if (ripeti) {
       const se = await creaSerie({
-        tipo, ora: ora || '15:00', durata: minuti(), ripeti, dal: data,
-        ...(tipo === 'gruppo' ? { gruppoId } : { ragazzoId }), ...(tipo === 'genitori' || tipo === 'conoscenza' ? { chi } : {}),
+        tipo: tipoDato, ora: ora || '15:00', durata: minuti(), ripeti, dal: data,
+        ...(eDiGruppo ? { gruppoId } : { ragazzoId }), ...(tipo === 'genitori' || tipo === 'conoscenza' ? { chi } : {}),
         ...(fineR.tipo === 'data' && fineR.al ? { al: fineR.al } : {}), ...(fineR.tipo === 'volte' ? { volte: fineR.volte } : {}),
       });
       const prima = occorrenze(se, data, piu(data, 400))[0];
       fine(prima ? 'seduta/' + encodeURIComponent(`v:${se.id}:${prima}`) : 'calendario/settimana/' + data);
       return;
     }
-    const k = tipo === 'gruppo' ? 'g:' + gruppoId : tipo + ':' + ragazzoId;
+    const k = eDiGruppo ? 'g:' + gruppoId : tipoDato + ':' + ragazzoId;
     const esiste = sedutePeriodo(data, data).find((s) => soggetto(s) === k);
     if (esiste) { fine('seduta/' + encodeURIComponent(esiste.id)); return; }
     const s = {
-      id: nuovoId('s'), tipo, data, ora: ora || '15:00', durata: minuti(),
+      id: nuovoId('s'), tipo: tipoDato, data, ora: ora || '15:00', durata: minuti(),
       argomento: '', resoconto: '', prossima: '', autori: {},
-      ...(tipo === 'gruppo' ? { gruppoId, presenze: {}, partecipanti: {} } : { ragazzoId }),
+      ...(eDiGruppo ? { gruppoId, presenze: {}, partecipanti: {} } : { ragazzoId }),
       ...(tipo === 'genitori' || tipo === 'conoscenza' ? { chi } : {}),
     };
     await salva('sedute', s);
@@ -124,7 +129,7 @@
           <p class="eti">Resoconti da completare</p>
           {#each recenti.slice(0, 3) as s (s.id)}
             <button type="button" class="seduta" onclick={() => fine('seduta/' + encodeURIComponent(s.id))}>
-              <span class="display">{titoloSeduta(s)}</span><span class="sotto piccolo">{relativa(s.data)}, {oraTesto(s.ora)} · {TIPI[s.tipo].breve}</span>
+              <span class="display">{titoloSeduta(s)}</span><span class="sotto piccolo">{relativa(s.data)}, {oraTesto(s.ora)} · {etichettaSeduta(s).breve}</span>
               <Icona nome="freccia" />
             </button>
           {/each}
@@ -135,7 +140,7 @@
           <p class="eti">Già in calendario {lunga(data)}</p>
           {#each delGiorno as s (s.id)}
             <button type="button" class="seduta" onclick={() => fine('seduta/' + encodeURIComponent(s.id))}>
-              <span class="display">{titoloSeduta(s)}</span><span class="sotto piccolo">{oraTesto(s.ora)} · {TIPI[s.tipo].breve}</span><Icona nome="freccia" />
+              <span class="display">{titoloSeduta(s)}</span><span class="sotto piccolo">{oraTesto(s.ora)} · {etichettaSeduta(s).breve}</span><Icona nome="freccia" />
             </button>
           {/each}
         </div>
@@ -150,8 +155,11 @@
     {:else}
       <div class="campi">
         {#if tipo === 'gruppo'}
-          <label class="campo"><span>Gruppo o classe</span>
-            <Scelta bind:value={gruppoId} required opzioni={gruppiAttivi.map((g) => ({ valore: g.id, etichetta: g.nome, gruppo: g.tipo === 'classe' ? 'Classi' : 'Gruppi' })).sort((a, b) => a.gruppo.localeCompare(b.gruppo))} /></label>
+          <label class="campo"><span>Gruppo terapeutico</span>
+            <Scelta bind:value={gruppoId} required opzioni={gruppiTerapAttivi.map((g) => ({ valore: g.id, etichetta: g.nome }))} /></label>
+        {:else if tipo === 'classe'}
+          <label class="campo"><span>Classe</span>
+            <Scelta bind:value={gruppoId} required opzioni={classiAttive.map((g) => ({ valore: g.id, etichetta: g.nome }))} /></label>
         {:else if ['individuale', 'genitori', 'conoscenza'].includes(tipo)}
           <label class="campo"><span>{M('uno')}</span>
             <Scelta bind:value={ragazzoId} required opzioni={ragazzi.map((r) => ({ valore: r.id, etichetta: nomeCompleto(r) }))} /></label>

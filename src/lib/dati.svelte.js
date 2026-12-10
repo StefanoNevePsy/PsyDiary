@@ -23,13 +23,13 @@ export {
 } from './stato.svelte.js';
 export {
   io, eAdmin, puoGestire, puoModificare, condiviso, accessoDi, accessoGruppo, nascostoGruppo,
-  gruppiVisibili, programma, accessoProgramma, nascostoProgramma, programmiVisibili,
+  gruppiVisibili, gruppiTerapeutici, classiVisibili, hrefGruppo, programma, accessoProgramma, nascostoProgramma, programmiVisibili,
   TIPI_GRUPPO, tipoGruppo, creaGruppo, creaPaziente, nascosto, TIPI_PERSONALI,
   visibileSeduta, visibileNota, ragazzo, gruppo, nomeBreve, nomeCompleto, mappaNomi,
   membriAl, gruppiDi, ragazziCondivisi, ragazziVisibili, ragazziAttivi,
 } from './permessi.svelte.js';
 export {
-  TIPI, CATEGORIE_NOTA, soggetto, soggettoSerie, serieDi, serieInCorso, serie, serieDiSeduta,
+  TIPI, etichettaSeduta, CATEGORIE_NOTA, soggetto, soggettoSerie, serieDi, serieInCorso, serie, serieDiSeduta,
   sedutePeriodo, seduta, creaSerie, modificaSerieDa, terminaSerie, eliminaSerie,
   eccezioneSerie, togliEccezione, spostaSerieDa, spostaSeduta, materializza, aggiornaSeduta,
   titoloSeduta, statoSeduta, inEvidenza, partecipantiSeduta, partecipante, presente,

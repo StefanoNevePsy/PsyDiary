@@ -19,9 +19,9 @@ export async function spostaInCartella(tabella, oggetti, cartella) {
   for (const o of oggetti) if (String(o.cartella || '') !== cartella) await salva(tabella, { ...o, cartella });
 }
 
-/** Rinomina una cartella per tutti quelli che ci stanno dentro. */
-export async function rinominaCartella(tabella, vecchia, nuova) {
-  await spostaInCartella(tabella, dati[tabella].filter((x) => String(x.cartella || '').trim() === vecchia), nuova);
+/** Rinomina una cartella per tutti quelli che ci stanno dentro (opzionalmente solo per chi soddisfa `filtro`). */
+export async function rinominaCartella(tabella, vecchia, nuova, filtro = null) {
+  await spostaInCartella(tabella, dati[tabella].filter((x) => String(x.cartella || '').trim() === vecchia && (!filtro || filtro(x))), nuova);
 }
 
 /** L'anno scolastico di un gruppo o di una classe (da settembre ad agosto), dalla prima seduta o dalla creazione. */

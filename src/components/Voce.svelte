@@ -34,7 +34,7 @@
   </div>
   <div class="corpo">
     <header>
-      <span class="eti tipo">{NOMI[v.tipo]}{v.categoria ? ' · ' + v.categoria : ''}</span>
+      <span class="eti tipo">{v.eClasse ? 'Classe' : NOMI[v.tipo]}{v.categoria ? ' · ' + v.categoria : ''}</span>
       <h3><a href={link}>{v.titolo}</a></h3>
       {#if mostraSoggetto && soggetto && v.tipo === 'nota'}<span class="sotto piccolo">{nomeCompleto(soggetto)}</span>{/if}
       <span class="vis-nascosto">{relativa(v.data)}</span>
@@ -47,7 +47,7 @@
       </section>
     {/each}
     {#if secondari.length}
-      <button class="apri" aria-expanded={aperti} onclick={() => (aperti = !aperti)}>{aperti ? 'Nascondi' : 'Mostra'} la nota del gruppo</button>
+      <button class="apri" aria-expanded={aperti} onclick={() => (aperti = !aperti)}>{aperti ? 'Nascondi' : 'Mostra'} la nota {v.eClasse ? 'della classe' : 'del gruppo'}</button>
       {#if aperti}
         {#each secondari as b (b.chiave)}
           <section class="blocco secondario">

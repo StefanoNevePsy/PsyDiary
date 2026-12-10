@@ -1,7 +1,7 @@
 <script>
   import { T, M } from './lib/parole.svelte.js';
   import { onMount } from 'svelte';
-  import { dati, carica, sessione, impostaTema } from './lib/dati.svelte.js';
+  import { dati, carica, sessione, impostaTema, gruppo, tipoGruppo } from './lib/dati.svelte.js';
   import { rotta } from './lib/rotta.svelte.js';
   import { ui, apriCrea, chiudiCrea } from './lib/ui.svelte.js';
   import Icona from './components/Icona.svelte';
@@ -61,6 +61,7 @@
     { id: 'calendario', nome: 'Calendario', ico: 'calendario' },
     { id: 'ragazzi', get nome() { return M('tanti'); }, ico: 'persone' },
     { id: 'gruppi', nome: 'Gruppi', ico: 'gruppo' },
+    { id: 'classi', nome: 'Classi', ico: 'classe' },
     { id: 'diario', nome: 'Diario', ico: 'diario' },
   ];
   const VOCI_ALTRO = [
@@ -68,7 +69,13 @@
     { id: 'programmi', nome: 'Percorsi e materiali', ico: 'programma' },
     { id: 'ricorrenze', nome: 'Appuntamenti fissi', ico: 'orologio' },
   ];
-  const attiva = (id) => sezione === id || (id === 'ragazzi' && sezione === 'ragazzo') || (id === 'gruppi' && sezione === 'gruppo') || (id === 'programmi' && sezione === 'programma') || (id === 'calendario' && sezione === 'seduta');
+  const attiva = (id) => {
+    if (sezione === 'gruppo' || sezione === 'classe') {
+      const eCl = tipoGruppo(gruppo(rotta.parti[1])) === 'classe' || (sezione === 'classe' && !gruppo(rotta.parti[1]));
+      return id === (eCl ? 'classi' : 'gruppi');
+    }
+    return sezione === id || (id === 'ragazzi' && sezione === 'ragazzo') || (id === 'programmi' && sezione === 'programma') || (id === 'calendario' && sezione === 'seduta');
+  };
   function tema() {
     const scuroOra = document.documentElement.dataset.tema === 'scuro' || (!document.documentElement.dataset.tema && matchMedia('(prefers-color-scheme: dark)').matches);
     impostaTema(scuroOra ? 'chiaro' : 'scuro');
@@ -136,8 +143,10 @@
   {:else if sezione === 'ragazzo'}
     {#key rotta.parti[1]}<Ragazzo id={rotta.parti[1]} />{/key}
   {:else if sezione === 'gruppi'}
-    <Gruppi />
-  {:else if sezione === 'gruppo'}
+    <Gruppi modo="terapeutico" />
+  {:else if sezione === 'classi'}
+    <Gruppi modo="classe" />
+  {:else if sezione === 'gruppo' || sezione === 'classe'}
     {#key rotta.parti[1]}<Gruppo id={rotta.parti[1]} />{/key}
   {:else if sezione === 'diario'}
     {#key JSON.stringify(rotta.query)}<Diario />{/key}
@@ -258,11 +267,11 @@
     .altro-foglio a.su { color: var(--spot-testo); background: var(--spot-tenue); }
     main { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
     .sotto-nav {
-      display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 600;
+      display: grid; grid-template-columns: repeat(6, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 600;
       background: var(--carta-2); border-top: 1px solid var(--matita-forte); padding-bottom: env(safe-area-inset-bottom);
     }
     .sotto-nav a, .sotto-nav button {
-      display: grid; justify-items: center; gap: 2px; padding: 8px 0 10px; font-size: 11px; font-weight: 600;
+      display: grid; justify-items: center; gap: 2px; padding: 8px 0 10px; font-size: 10px; font-weight: 600;
       text-decoration: none; color: var(--inchiostro-2); background: none; border: 0; cursor: pointer;
     }
     .sotto-nav .su { color: var(--spot-testo); }

@@ -3,7 +3,7 @@
   import { T, M } from '../lib/parole.svelte.js';
   import { untrack } from 'svelte';
   // Una nota libera: su un ragazzo, su un gruppo o sull'aula.
-  import { dati, salva, elimina, ragazzo, gruppo, nomeCompleto, puoModificare, io, CATEGORIE_NOTA, visibileNota, condiviso } from '../lib/dati.svelte.js';
+  import { dati, salva, elimina, ragazzo, gruppo, hrefGruppo, tipoGruppo, nomeCompleto, puoModificare, io, CATEGORIE_NOTA, visibileNota, condiviso } from '../lib/dati.svelte.js';
   import { vai } from '../lib/rotta.svelte.js';
   import { lunga } from '../lib/date.js';
   import Editor from '../components/Editor.svelte';
@@ -44,13 +44,13 @@
     if (!confirm('Eliminare questa nota? Non si può recuperare.')) return;
     clearTimeout(timer); stato = '';
     await elimina('note', n.id);
-    vai(r ? 'ragazzo/' + r.id : g ? 'gruppo/' + g.id : 'diario');
+    vai(r ? 'ragazzo/' + r.id : g ? (tipoGruppo(g) === 'classe' ? 'classe/' : 'gruppo/') + g.id : 'diario');
   }
 </script>
 
 {#if n}
   <article class="nota">
-    <a class="torna" href={r ? '#/ragazzo/' + r.id : g ? '#/gruppo/' + g.id : '#/diario'}><Icona nome="sinistra" /> {r ? nomeCompleto(r) : g ? g.nome : 'Diario'}</a>
+    <a class="torna" href={r ? '#/ragazzo/' + r.id : g ? hrefGruppo(g) : '#/diario'}><Icona nome="sinistra" /> {r ? nomeCompleto(r) : g ? g.nome : 'Diario'}</a>
     <div class="foglio">
       <p class="eti">{CATEGORIE_NOTA[n.categoria] || 'Nota'} · {r ? nomeCompleto(r) : g ? g.nome : "l'aula"}</p>
       {#if modificabile}

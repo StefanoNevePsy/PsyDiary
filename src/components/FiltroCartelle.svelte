@@ -87,7 +87,7 @@
       </span>
     {/if}
   </div>
-  {#if gestisce && tutte.length}<p class="aiuto sotto">Trascina {tipo === 'gruppi' ? 'un gruppo o una classe' : 'un paziente'} su una cartella per spostarcelo.</p>{/if}
+  {#if gestisce && tutte.length}<p class="aiuto sotto">Trascina {tipo === 'classi' ? 'una classe su una cartella per spostarcela' : tipo === 'gruppi' ? 'un gruppo su una cartella per spostarcelo' : 'un paziente su una cartella per spostarcelo'}.</p>{/if}
 {/if}
 
 <style>

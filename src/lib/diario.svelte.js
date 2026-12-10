@@ -1,6 +1,6 @@
 // Diario clinico, storico dei gruppi, conteggio tag e filtri comuni.
 import { dati } from './stato.svelte.js';
-import { gruppo, ragazzo, nomeBreve, membriAl, visibileSeduta, visibileNota } from './permessi.svelte.js';
+import { gruppo, ragazzo, nomeBreve, membriAl, visibileSeduta, visibileNota, tipoGruppo } from './permessi.svelte.js';
 import { CATEGORIE_NOTA, presente, titoloSeduta, statoSeduta, partecipante, serieDi, sedutePeriodo } from './sedute.svelte.js';
 import { oggi, piu } from './date.js';
 import { tagDi, menzioniDi, semplice } from './testo.js';
@@ -22,8 +22,9 @@ function voceSeduta(s, perRagazzo) {
     if (s.prossima) blocchi.push({ chiave: 'prossima', etichetta: 'Per la prossima volta', testo: s.prossima });
   }
   const testi = blocchi.map((b) => b.testo).join('\n');
+  const eClasse = !!(g && tipoGruppo(g) === 'classe');
   return {
-    chiave: s.id, tipo: s.tipo, data: s.data, ora: s.ora, sedutaId: s.id,
+    chiave: s.id, tipo: s.tipo, tipoFiltro: eClasse ? 'classe' : s.tipo, eClasse, data: s.data, ora: s.ora, sedutaId: s.id,
     titolo: titoloSeduta(s), gruppoId: g?.id, ragazzoId: s.ragazzoId,
     stato: statoSeduta(s), blocchi, tags: tagDi(testi), testo: semplice(testi),
     autori: s.autori || {},
@@ -32,8 +33,9 @@ function voceSeduta(s, perRagazzo) {
 
 function voceNota(n) {
   const cat = CATEGORIE_NOTA[n.categoria] || '';
+  const eClasse = !!(n.gruppoId && tipoGruppo(gruppo(n.gruppoId)) === 'classe');
   return {
-    chiave: n.id, tipo: 'nota', data: n.data, ora: '', notaId: n.id, titolo: n.titolo || cat || 'Nota', categoria: cat,
+    chiave: n.id, tipo: 'nota', eClasse, data: n.data, ora: '', notaId: n.id, titolo: n.titolo || cat || 'Nota', categoria: cat,
     ragazzoId: n.ragazzoId, gruppoId: n.gruppoId,
     blocchi: [{ chiave: 'testo', etichetta: '', testo: n.testo, principale: true }],
     tags: tagDi(n.testo), testo: cat + ' ' + semplice(n.testo), autori: { testo: n.autore },
@@ -92,7 +94,7 @@ export function tuttiTag() {
 export function filtra(voci, f) {
   const q = (f.testo || '').trim().toLowerCase();
   return voci.filter((v) =>
-    (!f.tipi || !f.tipi.length || f.tipi.includes(v.tipo)) &&
+    (!f.tipi || !f.tipi.length || f.tipi.includes(v.tipoFiltro || v.tipo)) &&
     (!f.tag || !f.tag.length || f.tag.every((t) => v.tags.includes(t))) &&
     (!f.da || v.data >= f.da) && (!f.a || v.data <= f.a) &&
     (!q || (v.titolo + ' ' + v.testo).toLowerCase().includes(q)));

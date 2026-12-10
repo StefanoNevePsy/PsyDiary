@@ -40,6 +40,7 @@ export async function personaAbilitata(email) {
 
 export const gestisceCondivisioni = gestisceRiservati;
 export const gestisceCondivisioniGruppi = gestisceGruppi;
+export const gestisceGruppiOperatori = () => (sync.io?.funzioni || []).includes('gruppi-operatori');
 export const gestisceCondivisioniProgrammi = () => (sync.io?.funzioni || []).includes('programmi');
 
 async function aggiornaCondivisione({ chiaveCoda, messaggioAttesa, azione, id, scelta, campoCentro, extra }) {

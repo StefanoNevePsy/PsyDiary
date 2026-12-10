@@ -113,8 +113,11 @@ export function componi(dati, file = new Map(), opz = {}) {
   };
   const pazienti = [...T.ragazzi].sort((a, b) => nomeCompleto(a).localeCompare(nomeCompleto(b), 'it'));
   const gruppi = [...T.gruppi].sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'it'));
+  const gruppiTerap = gruppi.filter((g) => g.tipo !== 'classe');
+  const classi = gruppi.filter((g) => g.tipo === 'classe');
   for (const r of pazienti) cartelle.set('r:' + r.id, cartella('pazienti', nomeCompleto(r), r.id));
-  for (const g of gruppi) cartelle.set('g:' + g.id, cartella('gruppi', (g.tipo === 'classe' ? 'Classe ' : '') + (g.nome || 'Gruppo'), g.id));
+  for (const g of gruppiTerap) cartelle.set('g:' + g.id, cartella('gruppi', g.nome || 'Gruppo', g.id));
+  for (const g of classi) cartelle.set('g:' + g.id, cartella('classi', g.nome || 'Classe', g.id));
   cartelle.set('aula', 'aula');
   const programmi = [...T.programmi].sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'it'));
   for (const p of programmi) cartelle.set('p:' + p.id, cartella('programmi', p.nome || 'Programma', p.id));
@@ -321,16 +324,16 @@ export function componi(dati, file = new Map(), opz = {}) {
   // ---- indice e istruzioni ----
   const li = (k, nome, file, extra = '') => `<li><a href="${esc(cartelle.get(k))}/${file}">${esc(nome)}</a>${extra}</li>`;
   testo('indice.html', pagina('PsyDiary · esportazione', `<h1>PsyDiary · esportazione</h1>
-<p class="sotto">Esportata il ${esc(dataIt(il.slice(0, 10)))}${opz.da ? ' da ' + esc(opz.da) : ''}. ${pazienti.length} pazienti, ${gruppi.length} gruppi e classi, ${T.sedute.length} sedute, ${T.note.length} note.</p>
+<p class="sotto">Esportata il ${esc(dataIt(il.slice(0, 10)))}${opz.da ? ' da ' + esc(opz.da) : ''}. ${pazienti.length} pazienti, ${gruppiTerap.length} gruppi, ${classi.length} classi, ${T.sedute.length} sedute, ${T.note.length} note.</p>
 <h2>Pazienti</h2><ul>${pazienti.map((r) => li('r:' + r.id, nomeCompleto(r), 'scheda.html', r.stato === 'concluso' ? ' <span class="sotto">(concluso)</span>' : '')).join('')}</ul>
-<h2>Classi</h2><ul>${gruppi.filter((g) => g.tipo === 'classe').map((g) => li('g:' + g.id, g.nome, 'classe.html')).join('') || '<li class="sotto">nessuna</li>'}</ul>
-<h2>Gruppi</h2><ul>${gruppi.filter((g) => g.tipo !== 'classe').map((g) => li('g:' + g.id, g.nome, 'gruppo.html')).join('') || '<li class="sotto">nessuno</li>'}</ul>
+<h2>Classi</h2><ul>${classi.map((g) => li('g:' + g.id, g.nome, 'classe.html')).join('') || '<li class="sotto">nessuna</li>'}</ul>
+<h2>Gruppi</h2><ul>${gruppiTerap.map((g) => li('g:' + g.id, g.nome, 'gruppo.html')).join('') || '<li class="sotto">nessuno</li>'}</ul>
 ${programmi.length ? `<h2>Programmi</h2><ul>${programmi.map((p) => li('p:' + p.id, p.nome, 'programma.html')).join('')}</ul>` : ''}
 ${aula.length ? '<h2>Aula</h2><ul><li><a href="aula/diario.html">Note sull\'aula</a></li></ul>' : ''}
 <h2>Per altri sistemi</h2><ul><li><a href="psydiary.json">psydiary.json</a>: tutto, campo per campo</li><li>tabelle/: un CSV per tipo di dato</li><li><a href="LEGGIMI.txt">LEGGIMI.txt</a></li></ul>`, ''));
-  testo('LEGGIMI.txt', leggimi({ il, da: opz.da, pazienti: pazienti.length, gruppi: gruppi.length, sedute: T.sedute.length, note: T.note.length, mancanti: mancanti.size }));
+  testo('LEGGIMI.txt', leggimi({ il, da: opz.da, pazienti: pazienti.length, gruppi: gruppiTerap.length, classi: classi.length, sedute: T.sedute.length, note: T.note.length, mancanti: mancanti.size }));
 
-  return { voci, riepilogo: { pazienti: pazienti.length, gruppi: gruppi.length, sedute: T.sedute.length, note: T.note.length, file: [...fileIn.values()].reduce((n, m) => n + m.size, 0), mancanti: [...mancanti] } };
+  return { voci, riepilogo: { pazienti: pazienti.length, gruppi: gruppiTerap.length, classi: classi.length, sedute: T.sedute.length, note: T.note.length, file: [...fileIn.values()].reduce((n, m) => n + m.size, 0), mancanti: [...mancanti] } };
 }
 
 function descriviSerie(x) {
@@ -346,14 +349,15 @@ function leggimi(n) {
 ================================
 
 Esportata il ${dataIt(n.il.slice(0, 10))}${n.da ? ' da ' + n.da : ''}.
-${n.pazienti} pazienti, ${n.gruppi} gruppi e classi, ${n.sedute} sedute, ${n.note} note.
+${n.pazienti} pazienti, ${n.gruppi} gruppi, ${n.classi || 0} classi, ${n.sedute} sedute, ${n.note} note.
 ${n.mancanti ? `\nATTENZIONE: ${n.mancanti} file non erano disponibili (mai arrivati al custode): vedi tabelle/allegati.csv.\n` : ''}
 Contiene dati clinici. Conservalo cifrato e cancellalo quando non serve più.
 
 DA LEGGERE
   indice.html              aprilo nel browser: porta a tutte le schede e ai diari
   pazienti/<nome>/         scheda.html (anagrafica, famiglia, allegati) e diario.html
-  gruppi/<nome>/           gruppo.html o classe.html, con alunni, membri e diario
+  gruppi/<nome>/           gruppo.html, con membri e diario
+  classi/<nome>/           classe.html, con alunni, pazienti seguiti e diario
   aula/                    le note sull'aula in generale
   I file .html si stampano o si salvano in PDF dal browser, e si aprono in Word.
 

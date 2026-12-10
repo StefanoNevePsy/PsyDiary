@@ -2,7 +2,7 @@
   // Un programma (o protocollo) della biblioteca: moduli con la loro immagine,
   // unità in ordine, menù di attività libere. Le modifiche non toccano i
   // gruppi a cui è già assegnato: lì compare "c'è una versione nuova".
-  import { dati, programma, puoGestire, salva, elimina, nomeCompleto } from '../lib/dati.svelte.js';
+  import { dati, programma, puoGestire, salva, elimina, nomeCompleto, hrefGruppo } from '../lib/dati.svelte.js';
   import { vai, rotta } from '../lib/rotta.svelte.js';
   import { DESTINATARI, nuovoModulo, nuovaUnita, nuovaLibera, sposta, daTesto, aTesto } from '../lib/programmi.js';
   import { eCatalogoA3 } from '../lib/a3/meta.js';
@@ -75,7 +75,7 @@
     vai('programmi');
   }
   const assegnato = $derived([
-    ...dati.gruppi.filter((g) => (g.programmi || []).some((a) => a.programmaId === id && !a.chiusa)).map((g) => ({ href: '#/gruppo/' + g.id, nome: g.nome })),
+    ...dati.gruppi.filter((g) => (g.programmi || []).some((a) => a.programmaId === id && !a.chiusa)).map((g) => ({ href: hrefGruppo(g), nome: g.nome })),
     ...dati.ragazzi.filter((r) => (r.programmi || []).some((a) => a.programmaId === id && !a.chiusa)).map((r) => ({ href: '#/ragazzo/' + r.id + '?scheda=1', nome: nomeCompleto(r) })),
   ]);
   const totale = $derived((p?.moduli || []).reduce((n, m) => n + (m.unita || []).length, 0));

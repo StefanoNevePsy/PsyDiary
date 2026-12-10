@@ -11,7 +11,7 @@
   import { T } from '../lib/parole.svelte.js';
   import { dati, io, eAdmin, accessoDi, accessoGruppo, accessoProgramma, salva, nomeCompleto, tipoGruppo } from '../lib/dati.svelte.js';
   import { REALE } from '../lib/centro/config.js';
-  import { leggiAccessi, condividiPaziente, condividiGruppo, condividiProgramma, gestisceCondivisioni, gestisceCondivisioniGruppi, gestisceCondivisioniProgrammi, sync } from '../lib/centro/sync.svelte.js';
+  import { leggiAccessi, condividiPaziente, condividiGruppo, condividiProgramma, gestisceCondivisioni, gestisceCondivisioniGruppi, gestisceGruppiOperatori, gestisceCondivisioniProgrammi, sync } from '../lib/centro/sync.svelte.js';
   import Icona from './Icona.svelte';
 
   let { r = null, g = null, p = null } = $props();
@@ -24,6 +24,7 @@
   const questo = $derived(diProgramma ? 'questo programma' : classe ? 'questa classe' : diGruppo ? 'questo gruppo' : 'questo ' + T('uno'));
   const a = $derived(diProgramma ? accessoProgramma(p.id) : g ? accessoGruppo(g.id) : accessoDi(r.id));
   const funziona = $derived(!REALE || (diProgramma ? gestisceCondivisioniProgrammi() : g ? gestisceCondivisioniGruppi() : gestisceCondivisioni()));
+  const treLivelli = $derived(!!g && (!REALE || gestisceGruppiOperatori()));
   const ioId = () => (REALE ? io().email : io().id);
   const proprietarioCustode = () => REALE && !!sync.io?.proprietario;
   const puoDecidere = $derived(!!a && eAdmin() && (a.mio || a.daPrima || (a.orfano && proprietarioCustode())));
@@ -48,40 +49,59 @@
 
   const riassunto = $derived.by(() => {
     if (!a) return '';
-    if (a.daPrima) return diGruppo ? 'di tutta l\'aula · lo vedono tutti' : 'di tutta l\'aula · tutti gli operatori';
+    if (a.daPrima) return classe ? 'di tutta l\'aula · la vedono tutti' : diGruppo ? 'di tutta l\'aula · lo vedono tutti' : 'di tutta l\'aula · tutti gli operatori';
     const altri = (a.condivisi || []).filter((x) => x !== ioId());
     const di = a.mio ? '' : 'di ' + nomeDi(a.proprietario) + ' · ';
-    if (a.tutti) return di + (diGruppo ? 'aperto a tutta l\'aula' : 'aperto a tutti gli operatori');
-    if (!altri.length) return di + (a.mio ? 'lo vedi solo tu' : 'condiviso con te');
-    return di + 'condiviso con ' + altri.map(nomeDi).join(', ');
+    if (a.tutti) return di + (classe ? 'aperta a tutta l\'aula' : diGruppo ? 'aperto a tutta l\'aula' : 'aperto a tutti gli operatori');
+    if (g && a.operatori) {
+      const extra = altri.filter((id) => !persone || persone.find((x) => x.id === id)?.ruolo !== 'admin');
+      const base = di + (classe ? 'aperta a tutti gli operatori' : 'aperto a tutti gli operatori');
+      return extra.length ? base + ' · +' + extra.map(nomeDi).join(', ') : base;
+    }
+    if (!altri.length) return di + (classe ? (a.mio ? 'la vedi solo tu' : 'condivisa con te') : (a.mio ? 'lo vedi solo tu' : 'condiviso con te'));
+    return di + (classe ? 'condivisa con ' : 'condiviso con ') + altri.map(nomeDi).join(', ');
   });
 
-  let dialogo = $state(), scelti = $state([]), tutti = $state(false), prendo = $state(false), lavoro = $state(false), errore = $state('');
+  let dialogo = $state(), scelti = $state([]), tutti = $state(false), livello = $state('scelti'), prendo = $state(false), lavoro = $state(false), errore = $state('');
   async function apri() {
     errore = '';
     try { await carica(); } catch (e) { errore = e.message; }
-    scelti = [...(a.condivisi || [])]; tutti = !!a.tutti || !!a.daPrima; prendo = false;
+    scelti = [...(a.condivisi || [])];
+    tutti = !!a.tutti || !!a.daPrima;
+    livello = a.tutti || a.daPrima ? 'tutti' : g && a.operatori ? 'operatori' : 'scelti';
+    prendo = false;
     dialogo?.showModal();
   }
   const alterna = (id) => (scelti = scelti.includes(id) ? scelti.filter((x) => x !== id) : [...scelti, id]);
   async function conferma() {
     lavoro = true; errore = '';
     try {
-      const scelta = { condivisi: scelti, tutti, ...(prendo ? { proprietario: io().email } : {}) };
+      let scelta;
+      if (treLivelli) {
+        const sceltiFinali = livello === 'tutti'
+          ? []
+          : livello === 'operatori'
+            ? scelti.filter((id) => persone?.find((x) => x.id === id)?.ruolo !== 'admin')
+            : scelti;
+        scelta = { condivisi: sceltiFinali, tutti: livello === 'tutti', operatori: livello === 'operatori', ...(prendo ? { proprietario: io().email } : {}) };
+      } else {
+        scelta = { condivisi: scelti, tutti, ...(prendo ? { proprietario: io().email } : {}) };
+      }
       if (REALE) await (diProgramma ? condividiProgramma(p.id, scelta) : g ? condividiGruppo(g.id, scelta) : condividiPaziente(r.id, scelta));
-      else await salva(diProgramma ? 'programmi' : g ? 'gruppi' : 'ragazzi', { ...$state.snapshot(o), accesso: { proprietario: a.daPrima || prendo ? io().id : a.proprietario, condivisi: scelti, tutti } });
+      else await salva(diProgramma ? 'programmi' : g ? 'gruppi' : 'ragazzi', { ...$state.snapshot(o), accesso: { proprietario: a.daPrima || prendo ? io().id : a.proprietario, condivisi: scelta.condivisi, tutti: scelta.tutti, ...(g ? { operatori: !!scelta.operatori } : {}) } });
       dialogo?.close();
     } catch (e) { errore = e.message || String(e); }
     lavoro = false;
   }
   const altrePersone = $derived((persone || []).filter((p) => p.id !== ioId() && p.id !== a?.proprietario));
+  const personeMostrate = $derived(treLivelli && livello === 'operatori' ? altrePersone.filter((x) => x.ruolo !== 'admin') : altrePersone);
 </script>
 
 {#if a && funziona}
   <p class="condivisione">
-    <Icona nome={a.tutti || a.daPrima ? 'persone' : 'lucchetto'} />
+    <Icona nome={a.tutti || a.daPrima || a.operatori ? 'persone' : 'lucchetto'} />
     <span>{riassunto}</span>
-    {#if puoDecidere}<button type="button" class="btn piccolo condividi" onclick={apri}><Icona nome="persone" /> {a.mio || a.orfano ? 'Condividi · chi lo vede' : 'Rendilo riservato'}</button>{/if}
+    {#if puoDecidere}<button type="button" class="btn piccolo condividi" onclick={apri}><Icona nome="persone" /> {a.mio || a.orfano ? (classe ? 'Condividi · chi la vede' : 'Condividi · chi lo vede') : (classe ? 'Rendila riservata' : 'Rendilo riservato')}</button>{/if}
   </p>
 {:else if REALE && !funziona && eAdmin()}
   <!-- custode non ancora aggiornato: la condivisione c'è, ma il custode non la conosce -->
@@ -94,25 +114,33 @@
 <dialog bind:this={dialogo} class="dlg-cond" aria-labelledby="cond-titolo">
   {#if a}
     <h2 id="cond-titolo" class="display">Chi vede {diProgramma ? p.nome : g ? g.nome : nomeCompleto(r)}</h2>
-    {#if a.daPrima}<p class="sotto piccolo">{questo[0].toUpperCase() + questo.slice(1)} è di prima dei riservati: oggi {diGruppo ? 'lo vedono tutti' : 'lo vedono tutti gli operatori'}. Togliendo la spunta qui sotto diventa tuo e lo vedono solo le persone che scegli.</p>{/if}
-    {#if a.orfano}<p class="avviso">Chi l'aveva creato non è più abilitato: puoi prenderlo in carico tu.</p>{/if}
-    {#if diGruppo}
+    {#if a.daPrima}<p class="sotto piccolo">{questo[0].toUpperCase() + questo.slice(1)} è di prima dei riservati: oggi {classe ? 'la vedono tutti' : diGruppo ? 'lo vedono tutti' : 'lo vedono tutti gli operatori'}. {treLivelli ? 'Scegliendo un altro livello qui sotto' : 'Togliendo la spunta qui sotto'} diventa {classe ? 'tua' : 'tuo'} e {classe ? 'la vedono' : 'lo vedono'} solo le persone che scegli.</p>{/if}
+    {#if a.orfano}<p class="avviso">Chi {classe ? "l'aveva creata" : "l'aveva creato"} non è più abilitato: puoi {classe ? 'prenderla' : 'prenderlo'} in carico tu.</p>{/if}
+    {#if treLivelli}
+      <div class="livelli" role="radiogroup" aria-label="Chi può accedere">
+        <label class="opz"><input type="radio" bind:group={livello} value="scelti" /> <span><b>Solo le persone scelte</b><small class="sotto">{classe ? 'la vedi tu e solo chi scegli qui sotto' : 'lo vedi tu e solo chi scegli qui sotto'}</small></span></label>
+        <label class="opz"><input type="radio" bind:group={livello} value="operatori" /> <span><b>Tutti gli operatori</b><small class="sotto">tutti gli operatori dell'aula; i tirocinanti solo se scelti qui sotto</small></span></label>
+        <label class="opz"><input type="radio" bind:group={livello} value="tutti" /> <span><b>Tutta l'aula</b><small class="sotto">{classe ? 'sedute, alunni e note della classe li vedono tutti, operatori e tirocinanti' : 'sedute e note del gruppo li vedono tutti, operatori e tirocinanti'}</small></span></label>
+      </div>
+    {:else if diGruppo}
       <label class="opz"><input type="checkbox" bind:checked={tutti} /> <span><b>Tutta l'aula</b><small class="sotto">{diProgramma ? 'nella biblioteca comune: lo vedono e lo assegnano tutti' : 'come i gruppi di prima: sedute e note li vedono tutti, operatori e tirocinanti'}</small></span></label>
     {:else}
       <label class="opz"><input type="checkbox" bind:checked={tutti} /> <span><b>Tutti gli operatori dell'aula</b><small class="sotto">come i {T('tanti')} dei gruppi: anagrafica, individuali e note li vedono tutti gli operatori</small></span></label>
     {/if}
-    <p class="eti">{tutti ? 'Inoltre' : 'Solo'} queste persone</p>
-    {#if errore && !persone}<p class="avviso">{errore}</p>{/if}
-    <ul class="persone">
-      {#each altrePersone as x (x.id)}
-        <li><label class="opz"><input type="checkbox" checked={scelti.includes(x.id)} onchange={() => alterna(x.id)} />
-          <span>{x.nome}<small class="sotto">{x.ruolo === 'admin' ? 'operatore' : diProgramma ? 'tirocinante: lo legge' : diGruppo ? 'tirocinante: scrive sedute e note' : 'tirocinante: vede anche individuali e anagrafica'}{REALE ? ' · ' + x.id : ''}</small></span></label></li>
-      {:else}
-        <li class="sotto piccolo">{persone ? 'Nessun altro abilitato.' : 'Carico le persone…'}</li>
-      {/each}
-    </ul>
-    {#if a.orfano && proprietarioCustode()}<label class="opz"><input type="checkbox" bind:checked={prendo} /> <span>Prendilo in carico io</span></label>{/if}
-    <p class="sotto piccolo">Chi non è scelto non riceve niente di {questo}, nemmeno il nome{diProgramma ? '' : diGruppo ? ', le sedute e le note' : ''}. Puoi cambiare idea quando vuoi.</p>
+    {#if !((treLivelli && livello === 'tutti') || (diGruppo && !treLivelli && tutti))}
+      <p class="eti">{treLivelli ? (livello === 'operatori' ? 'In più, questi tirocinanti' : 'Solo queste persone') : (tutti ? 'Inoltre' : 'Solo') + ' queste persone'}</p>
+      {#if errore && !persone}<p class="avviso">{errore}</p>{/if}
+      <ul class="persone">
+        {#each personeMostrate as x (x.id)}
+          <li><label class="opz"><input type="checkbox" checked={scelti.includes(x.id)} onchange={() => alterna(x.id)} />
+            <span>{x.nome}<small class="sotto">{x.ruolo === 'admin' ? 'operatore' : diProgramma ? 'tirocinante: lo legge' : classe ? 'tirocinante: scrive incontri e note' : diGruppo ? 'tirocinante: scrive sedute e note' : 'tirocinante: vede anche individuali e anagrafica'}{REALE ? ' · ' + x.id : ''}</small></span></label></li>
+        {:else}
+          <li class="sotto piccolo">{persone ? (treLivelli && livello === 'operatori' ? 'Nessun tirocinante abilitato.' : 'Nessun altro abilitato.') : 'Carico le persone…'}</li>
+        {/each}
+      </ul>
+    {/if}
+    {#if a.orfano && proprietarioCustode()}<label class="opz"><input type="checkbox" bind:checked={prendo} /> <span>{classe ? 'Prendila in carico io' : 'Prendilo in carico io'}</span></label>{/if}
+    <p class="sotto piccolo">Chi non è scelto non riceve niente di {questo}, nemmeno il nome{diProgramma ? '' : classe ? ', gli alunni, gli incontri e le note' : diGruppo ? ', le sedute e le note' : ''}. Puoi cambiare idea quando vuoi.</p>
     {#if errore && persone}<p class="avviso">{errore}</p>{/if}
     <div class="bottoni">
       <button type="button" class="btn nudo" onclick={() => dialogo?.close()} disabled={lavoro}>Annulla</button>
@@ -136,6 +164,7 @@
   .opz { display: grid; grid-template-columns: auto 1fr; gap: 0 var(--s-2); align-items: start; cursor: pointer; }
   .opz input { margin-top: 4px; accent-color: var(--spot); }
   .opz small { display: block; font-size: 12px; }
+  .livelli { display: grid; gap: var(--s-2); padding: var(--s-2) 0; }
   .persone { list-style: none; margin: 0; padding: 0; max-height: 40vh; overflow: auto; display: grid; gap: 2px; }
   .persone li { padding: 6px 0; border-bottom: 1px dashed var(--matita); }
   .avviso { color: var(--spot-testo); font-size: var(--t-sm); }

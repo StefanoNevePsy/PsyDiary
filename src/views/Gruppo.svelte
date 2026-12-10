@@ -131,7 +131,7 @@
   // chi è nel gruppo o ci entrerà (anche più avanti) non si aggiunge una seconda volta
   const candidati = $derived(ragazziAttivi().filter((r) => !(g?.membri || []).some((m) => m.ragazzoId === r.id && !(m.al && m.al < O))));
   async function archivia() {
-    if (!confirm(g.archiviato ? 'Riattivare il gruppo?' : 'Archiviare il gruppo? Lo storico resta; le sedute future spariscono dal calendario.')) return;
+    if (!confirm(g.archiviato ? (classe ? 'Riattivare la classe?' : 'Riattivare il gruppo?') : (classe ? 'Archiviare la classe? Lo storico resta; gli incontri futuri spariscono dal calendario.' : 'Archiviare il gruppo? Lo storico resta; le sedute future spariscono dal calendario.'))) return;
     campo('archiviato', !g.archiviato);
   }
   import Cartella from '../components/Cartella.svelte';
@@ -141,11 +141,11 @@
 {#if g}
   <div class="gruppo">
     <header class="testa">
-      <a class="torna no-stampa" href="#/gruppi"><Icona nome="sinistra" /> Gruppi</a>
-      <p class="eti">{classe ? 'classe · ' : ''}{serieInCorso({ gruppoId: id }).map((x) => descrivi(x)).join(' · ') || 'senza giorno fisso'}{classe && annoScolastico(g) ? ' · a.s. ' + annoScolastico(g) : ''}{g.archiviato ? ' · archiviato' : ''}</p>
+      <a class="torna no-stampa" href={classe ? '#/classi' : '#/gruppi'}><Icona nome="sinistra" /> {classe ? 'Classi' : 'Gruppi'}</a>
+      <p class="eti">{classe ? 'classe · ' : ''}{serieInCorso({ gruppoId: id }).map((x) => descrivi(x)).join(' · ') || 'senza giorno fisso'}{classe && annoScolastico(g) ? ' · a.s. ' + annoScolastico(g) : ''}{g.archiviato ? (classe ? ' · archiviata' : ' · archiviato') : ''}</p>
       {#if g.copertina || gestisce}
         <div class="copertina" class:vuota={!g.copertina}>
-          {#if g.copertina}<Immagine id={g.copertina} forma="foglio" seme={g.id} alt={'Immagine del ' + g.nome} onclick={() => (ui.visore = g.copertina)} />{/if}
+          {#if g.copertina}<Immagine id={g.copertina} forma="foglio" seme={g.id} alt={'Immagine ' + (classe ? 'della classe ' : 'del gruppo ') + g.nome} onclick={() => (ui.visore = g.copertina)} />{/if}
           {#if gestisce}
             <div class="cop-azioni no-stampa">
               <button class="btn piccolo" onclick={copertina}><Icona nome="matita" /> {g.copertina ? 'Cambia immagine' : (classe ? "Aggiungi un'immagine alla classe" : "Aggiungi un'immagine al gruppo")}</button>
@@ -156,7 +156,7 @@
       {/if}
       <h1 class="display">{g.nome}</h1>
       <Condivisione {g} />
-      {#if gestisce || g.cartella}<p class="in-cartella"><Cartella valore={g.cartella || ''} proposte={cartelleDi(dati.gruppi)} modificabile={gestisce} alCambio={(v) => campo('cartella', v)} /></p>{/if}
+      {#if gestisce || g.cartella}<p class="in-cartella"><Cartella valore={g.cartella || ''} proposte={cartelleDi(dati.gruppi.filter((x) => tipoGruppo(x) === tipoGruppo(g)))} modificabile={gestisce} alCambio={(v) => campo('cartella', v)} /></p>{/if}
       {#if g.tema}<p class="tema mano">{g.tema}</p>{/if}
       <p class="membri">
         {#if classe && g.alunni?.length}<span class="sotto">{conteggio(g.alunni)}</span>{/if}
@@ -197,7 +197,7 @@
               {/each}
             </section>
           {/if}
-          <DiarioElenco {voci} bind:filtro tipi={['gruppo', 'nota']} titolo={'Storico · ' + g.nome} nomeFile={'Storico ' + g.nome} />
+          <DiarioElenco {voci} bind:filtro tipi={classe ? ['classe', 'nota'] : ['gruppo', 'nota']} titolo={'Storico · ' + g.nome} nomeFile={'Storico ' + g.nome} />
         {:else}
           <div class="impostazioni">
             {#if !gestisce}<p class="avviso sotto"><Icona nome="lucchetto" /> Membri e impostazioni li modificano gli operatori.</p>{/if}
@@ -273,7 +273,7 @@
     </div>
   </div>
 {:else}
-  <p class="vuoto">Gruppo non trovato. <a href="#/gruppi">Torna ai gruppi</a></p>
+  <p class="vuoto">Elemento non trovato. <a href="#/gruppi">Gruppi</a> · <a href="#/classi">Classi</a></p>
 {/if}
 
 <style>
